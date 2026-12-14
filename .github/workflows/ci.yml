@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      # canvas.py 自己也会 setdefault，这里显式写一遍，防它在 import 之前被改
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 全部测试（功能 + pen_parity + 变异）
+        run: python tests/run_all.py
+
+      - name: 场景全部能编译
+        run: python tests/check_scenes.py
+
+      - name: 渲染一张（冒烟）
+        run: python fyb.py render scenes/moth.fyb --out renders/ci_moth.png --scale 2
+
+      - name: 上传冒烟图
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-render
+          path: renders/ci_moth.png

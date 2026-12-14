@@ -100,6 +100,17 @@ for bad, why in (("spacing=-1", "负数"), ("jitter=2", "超范围")):
     check(f"along {bad}（{why}）被拒", not r.ok,
           str([(e.code, e.message[:36]) for e in r.errors]))
 
+# 8) 两点短笔的 overshoot 不能被放大 —— 印章笔刷用"极短的一笔"当笔尖时撞出来的
+import math                                   # noqa: E402
+from fyb.pen import apply_overshoot           # noqa: E402
+
+_pts = [(100.0, 100.0), (100.1, 100.0)]
+_out = apply_overshoot(_pts, 5.6)
+_d0 = math.hypot(_out[0][0] - _pts[0][0], _out[0][1] - _pts[0][1])
+_d1 = math.hypot(_out[1][0] - _pts[1][0], _out[1][1] - _pts[1][1])
+check("两点短笔的 overshoot 两端都对（≤5.7）", _d0 <= 5.7 and _d1 <= 5.7,
+      f"起点 {_d0:.1f}px / 终点 {_d1:.1f}px")
+
 print()
 if fails:
     print(f"{len(fails)} 项失败")

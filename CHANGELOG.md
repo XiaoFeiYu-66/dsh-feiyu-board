@@ -3,6 +3,53 @@
 版本号的唯一真源是 `fyb/__init__.py`；`fyb --version` 读它。
 **每次改行为都该在这里留一行**——文档漂移比 bug 更难查。
 
+## 1.13.0 — 2026-12-15
+
+工程化：CI、变异测试、fuzz、场景索引。
+
+### 修：resolve 里的 DslError 会逃出编译
+
+fuzz 一跑就抓到：主循环里有些分支（`bg` 颜色写错、`use at=` 写错、
+`layer alpha` 超范围）抛出的 `DslError` 没被接住，直接冒到 `compile_text` 外面，
+`fyb check` 会崩出一个 traceback 而不是列出错误。
+
+现在整个主循环包了一层 `try/except DslError`，统一进 `errors`。
+（合法输入行为完全不变。）
+
+### 新增：fuzz（`tests/run_fuzz.py`）
+
+260 条随机输入 + 140 条"合法场景随机删改" → 全部必须返回 Result，不能抛异常。
+固定种子 20261215，可复现。
+
+### 新增：CI（`.github/workflows/ci.yml`）
+
+Windows + Python 3.12：
+`pip install -r requirements.txt` → `tests/run_all.py` → `tests/check_scenes.py`
+→ 渲染 `scenes/moth.fyb` 冒烟图（上传 artifact）。
+
+### 新增：`tests/run_all.py`
+
+一条命令跑全部（功能 + pen_parity + 变异），失败时打印每个文件的失败尾巴。
+`--no-mutation` 跳过变异，传文件名只跑指定的。
+⚠️ 它自己匹配 `run_*.py`，必须**排除自己**——否则无限递归派生 python 进程
+（这次就踩了，几秒内 1689 个进程）。
+
+### 新增：变异测试 3 套
+
+- `mutation_shadow.py`：撤销 spread 外扩 → run_shadow 有 3 条断言抓到
+- `mutation_stamp.py`：撤销 spacing / jitter / 两点 overshoot 修复 → 各抓到
+- `mutation_layer.py`：撤销 layer_id / alpha / blend → 各抓到
+
+为此补了两条断言：`run_stamp` 加了"两点短笔 overshoot ≤ 5.7px"，
+`run_layer` 加了"layer alpha=0.5 比 1 浅"和"multiply 比 normal 深"
+（原来那条"比底图暗"太弱，normal 也能过）。
+
+### 新增：场景索引 `scenes/README.md` + `tests/check_scenes.py`
+
+本地 worktree 里还有 33 个未跟踪的草稿场景（别的会话留下的），不跟着提交。
+
+---
+
 ## 1.12.0 — 2026-12-15
 
 让文字和颜色更像手作（三小件）。

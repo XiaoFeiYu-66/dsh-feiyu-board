@@ -128,623 +128,627 @@ def build(commands: list[P.Command], source_lines: list[tuple[int, str]]) -> Sce
 
     for idx, cmd in enumerate(commands):
         verb, kw, pos = cmd.verb, cmd.kw, cmd.pos
+        try:
 
-        if idx == 0 and verb != "canvas":
-            err("E008", "第一行必须是 canvas WxH", cmd)
-            reported_missing_canvas = True
-            continue
-        if verb == "canvas":
-            if saw_canvas:
-                err("E014", "canvas 只能出现一次", cmd)
+            if idx == 0 and verb != "canvas":
+                err("E008", "第一行必须是 canvas WxH", cmd)
+                reported_missing_canvas = True
                 continue
-            saw_canvas = True
-            w, h = P.as_pair(pos[0].replace("x", ","), "canvas 尺寸", cmd.line, cmd.col)
-            if not (64 <= w <= 8192 and 64 <= h <= 8192):
-                err("E007", f"画布要在 64~8192 之间，收到 {w:g}×{h:g}", cmd)
+            if verb == "canvas":
+                if saw_canvas:
+                    err("E014", "canvas 只能出现一次", cmd)
+                    continue
+                saw_canvas = True
+                w, h = P.as_pair(pos[0].replace("x", ","), "canvas 尺寸", cmd.line, cmd.col)
+                if not (64 <= w <= 8192 and 64 <= h <= 8192):
+                    err("E007", f"画布要在 64~8192 之间，收到 {w:g}×{h:g}", cmd)
+                    continue
+                scene.width, scene.height = int(round(w)), int(round(h))
                 continue
-            scene.width, scene.height = int(round(w)), int(round(h))
-            continue
 
-        if verb == "bg":
-            scene.bg = P.as_color(pos[0], "bg", cmd.line, cmd.col)
-            continue
+            if verb == "bg":
+                scene.bg = P.as_color(pos[0], "bg", cmd.line, cmd.col)
+                continue
 
-        if verb == "group":
-            # 语义：at 是组的原点；scale/rot/flip 都绕着这个原点做。
-            # 所以矩阵按 T ∘ R ∘ S ∘ F 的顺序拼（先翻，再缩，再转，最后平移）。
-            mat = IDENTITY
-            if "flip" in kw:
-                f = kw["flip"].strip().lower()
-                if f == "x":
-                    mat = compose((-1, 0, 0, 1, 0, 0), mat)
-                elif f == "y":
-                    mat = compose((1, 0, 0, -1, 0, 0), mat)
-                else:
-                    err("E012", f"flip 只能是 x 或 y，收到 {f!r}", cmd,
-                        cmd.kw_col("flip"), len(f))
-            if "scale" in kw:
-                s = P.as_float(kw["scale"], "group scale", cmd.line, cmd.kw_col("scale"))
-                P.as_range(s, 0.01, 100, "group scale", cmd.line, cmd.kw_col("scale"))
-                mat = compose((s, 0, 0, s, 0, 0), mat)
-            if "rot" in kw:
-                deg = P.as_float(kw["rot"], "group rot", cmd.line, cmd.kw_col("rot"))
-                r = math.radians(deg)
-                mat = compose((math.cos(r), math.sin(r), -math.sin(r),
-                               math.cos(r), 0, 0), mat)
-            if "about" in kw:
-                # 绕某个点做缩放/旋转：T(C) ∘ M ∘ T(-C)。必须排在 at 前面，
-                # 否则平移也会被"绕点"带着走。
-                cx, cy = P.as_pair(kw["about"], "group about", cmd.line,
-                                   cmd.kw_col("about"))
-                mat = compose((1, 0, 0, 1, cx, cy),
-                              compose(mat, (1, 0, 0, 1, -cx, -cy)))
-            if "at" in kw:
-                x, y = P.as_pair(kw["at"], "group at", cmd.line, cmd.kw_col("at"))
-                mat = compose((1, 0, 0, 1, x, y), mat)
-            name = kw.get("name") or (pos[0] if pos else None)
-            if name is not None:
+            if verb == "group":
+                # 语义：at 是组的原点；scale/rot/flip 都绕着这个原点做。
+                # 所以矩阵按 T ∘ R ∘ S ∘ F 的顺序拼（先翻，再缩，再转，最后平移）。
+                mat = IDENTITY
+                if "flip" in kw:
+                    f = kw["flip"].strip().lower()
+                    if f == "x":
+                        mat = compose((-1, 0, 0, 1, 0, 0), mat)
+                    elif f == "y":
+                        mat = compose((1, 0, 0, -1, 0, 0), mat)
+                    else:
+                        err("E012", f"flip 只能是 x 或 y，收到 {f!r}", cmd,
+                            cmd.kw_col("flip"), len(f))
+                if "scale" in kw:
+                    s = P.as_float(kw["scale"], "group scale", cmd.line, cmd.kw_col("scale"))
+                    P.as_range(s, 0.01, 100, "group scale", cmd.line, cmd.kw_col("scale"))
+                    mat = compose((s, 0, 0, s, 0, 0), mat)
+                if "rot" in kw:
+                    deg = P.as_float(kw["rot"], "group rot", cmd.line, cmd.kw_col("rot"))
+                    r = math.radians(deg)
+                    mat = compose((math.cos(r), math.sin(r), -math.sin(r),
+                                   math.cos(r), 0, 0), mat)
+                if "about" in kw:
+                    # 绕某个点做缩放/旋转：T(C) ∘ M ∘ T(-C)。必须排在 at 前面，
+                    # 否则平移也会被"绕点"带着走。
+                    cx, cy = P.as_pair(kw["about"], "group about", cmd.line,
+                                       cmd.kw_col("about"))
+                    mat = compose((1, 0, 0, 1, cx, cy),
+                                  compose(mat, (1, 0, 0, 1, -cx, -cy)))
+                if "at" in kw:
+                    x, y = P.as_pair(kw["at"], "group at", cmd.line, cmd.kw_col("at"))
+                    mat = compose((1, 0, 0, 1, x, y), mat)
+                name = kw.get("name") or (pos[0] if pos else None)
+                if name is not None:
+                    if not P.NAME_RE.match(name):
+                        err("E004", f"名字只能用字母/数字/下划线/汉字，收到 {name!r}",
+                            cmd, cmd.kw_col("name"), len(name))
+                    elif name in names:
+                        err("E004", f"名字 {name!r} 已经用过了（第 {names[name]} 行）",
+                            cmd, cmd.kw_col("name"), len(name))
+                    else:
+                        names[name] = cmd.line
+                stack.append(_Group(name, compose(cur, mat), cmd.line,
+                                    len(scene.prims),
+                                    template=P.as_bool(kw.get("template", "0"))))
+                # 组透明：alpha<1 的组要单独开一层再整体合成，
+                # 这样组内图元重叠的地方不会叠出深色（跟逐个调小 alpha 不一样）。
+                ga = P.as_range(P.as_float(kw.get("alpha", "1"), "group alpha", cmd.line,
+                                           cmd.kw_col("alpha")),
+                                0, 1, "group alpha", cmd.line, cmd.kw_col("alpha"))
+                group_depth.append(len(alpha_stack))     # 进入这层之前的深度
+                if ga < 0.999:
+                    alpha_counter[0] += 1
+                    gid = alpha_counter[0]
+                    gid_alpha[gid] = ga
+                    alpha_stack.append(gid)
+                cur = stack[-1].mat
+                continue
+
+            if verb == "endgroup":
+                if not stack:
+                    err("E006", "endgroup 多了（前面没有 group）", cmd)
+                    continue
+                g = stack.pop()
+                if group_depth:
+                    del alpha_stack[group_depth.pop():]   # 退出这一层，退回原深度
+                if g.name:
+                    scene.groups[g.name] = list(range(g.start, len(scene.prims)))
+                cur = stack[-1].mat if stack else IDENTITY
+                continue
+
+            if verb == "clip":
+                clip_stack.append(pos[0])
+                continue
+
+            if verb == "endclip":
+                if not clip_stack:
+                    err("E006", "endclip 多了（前面没有 clip）", cmd)
+                    continue
+                clip_stack.pop()
+                continue
+
+            if verb == "layer" and ("alpha" in kw or "blend" in kw or not pos):
+                # 真图层块：layer alpha=0.6 blend=multiply ... endlayer
+                # 注意：layer 5（只有一个位置参数、没关键字）是老的 z 序写法，走下面那条路
+                layer_seq += 1
+                lid = layer_seq
+                a = P.as_range(
+                    P.as_float(kw.get("alpha", "1"), "layer alpha",
+                               cmd.line, cmd.col),
+                    0, 1, "layer alpha", cmd.line, cmd.col)
+                mode = kw.get("blend", "normal").strip().lower()
+                if mode not in BLEND_MODES:
+                    err("E012", f"layer 不认识混合模式 {mode!r}；可用："
+                               f"{', '.join(BLEND_MODES)}", cmd)
+                    continue
+                scene.layer_alpha[lid] = a
+                scene.layer_blend[lid] = mode
+                layer_stack.append((lid, a, mode))
+                continue
+
+            if verb == "endlayer":
+                if not layer_stack:
+                    err("E006", "endlayer 多了（前面没有 layer）", cmd)
+                    continue
+                layer_stack.pop()
+                continue
+
+            if verb == "blend":
+                mode = pos[0].strip().lower()
+                if mode not in BLEND_MODES:
+                    err("E012", f"blend 不认识 {mode!r}；可用：{', '.join(BLEND_MODES)}", cmd)
+                    continue
+                blend_stack.append(mode)
+                continue
+
+            if verb == "endblend":
+                if not blend_stack:
+                    err("E006", "endblend 多了（前面没有 blend）", cmd)
+                    continue
+                blend_stack.pop()
+                continue
+
+            if verb == "shadow":
+              try:
+                ref = kw.get("ref", "").strip()
+                if not ref:
+                    err("E013", "shadow 要写 ref=图元名", cmd)
+                    continue
+                seq += 1
+                sp = Prim(kind="shadow", z=layer * 100000 + seq, line=cmd.line, ref=ref)
+                sp.dx = P.as_float(kw.get("dx", "0"), "shadow dx", cmd.line, cmd.col)
+                sp.dy = P.as_float(kw.get("dy", "0"), "shadow dy", cmd.line, cmd.col)
+                sp.alpha = P.as_range(
+                    P.as_float(kw.get("alpha", "0.25"), "shadow alpha", cmd.line, cmd.col),
+                    0, 1, "shadow alpha", cmd.line, cmd.col)
+                sp.fill = P.as_color(kw.get("color", "#000000"), "shadow color",
+                                     cmd.line, cmd.col)
+                sp.blur = P.as_range(
+                    P.as_float(kw.get("blur", "0"), "shadow blur", cmd.line, cmd.col),
+                    0, 300, "shadow blur", cmd.line, cmd.col)
+                # spread：按轮廓外扩，做出"贴着轮廓走"的阴影（不靠整体偏移）
+                sp.spread = P.as_range(
+                    P.as_float(kw.get("spread", "0"), "shadow spread",
+                               cmd.line, cmd.col),
+                    0, 300, "shadow spread", cmd.line, cmd.col)
+                refs.append((ref, cmd, "shadow"))
+                _tag(sp)
+                scene.prims.append(sp)
+              except DslError as ex:
+                errors.append(ex)
+              continue
+
+            if verb == "blur":
+              try:
+                radius = P.as_range(P.as_float(pos[0], "blur 半径", cmd.line, cmd.col),
+                                    0.5, 300, "blur 半径", cmd.line, cmd.col)
+                alpha = P.as_range(
+                    P.as_float(kw.get("alpha", "1"), "blur alpha", cmd.line, cmd.col),
+                    0, 1, "blur alpha", cmd.line, cmd.col)
+                blur_seq += 1
+                blur_stack.append((blur_seq, radius, alpha))
+              except DslError as ex:
+                errors.append(ex)
+              continue
+
+            if verb == "endblur":
+                if not blur_stack:
+                    err("E006", "endblur 多了（前面没有 blur）", cmd)
+                    continue
+                blur_stack.pop()
+                continue
+
+            if verb == "hatch":
+              try:
+                ref = kw.get("ref", "").strip()
+                if not ref:
+                    err("E013", "hatch 要写 ref=图元名或组名", cmd)
+                    continue
+                seq += 1
+                hp = Prim(kind="hatch", z=layer * 100000 + seq, line=cmd.line, ref=ref)
+                hp.grad = {
+                    "angle": P.as_float(kw.get("angle", "45"), "hatch angle", cmd.line, cmd.col),
+                    "spacing": P.as_range(
+                        P.as_float(kw.get("spacing", "18"), "hatch spacing", cmd.line, cmd.col),
+                        2, 400, "hatch spacing", cmd.line, cmd.col),
+                }
+                hp.alpha = P.as_range(
+                    P.as_float(kw.get("alpha", "1"), "hatch alpha", cmd.line, cmd.col),
+                    0, 1, "hatch alpha", cmd.line, cmd.col)
+                hp.stroke = P.as_color(kw.get("color", "#1f2937"), "hatch color",
+                                       cmd.line, cmd.col)
+                hp.pen = {
+                    "width": P.as_range(
+                        P.as_float(kw.get("w", "3"), "hatch w", cmd.line, cmd.col),
+                        0.3, 40, "hatch w", cmd.line, cmd.col),
+                    "taper": P.as_range(
+                        P.as_float(kw.get("taper", "0.5"), "hatch taper", cmd.line, cmd.col),
+                        0, 1, "hatch taper", cmd.line, cmd.col),
+                    "jitter": P.as_range(
+                        P.as_float(kw.get("jitter", "0.6"), "hatch jitter", cmd.line, cmd.col),
+                        0, 3, "hatch jitter", cmd.line, cmd.col),
+                    "roughness": P.as_range(
+                        P.as_float(kw.get("rough", "1"), "hatch rough", cmd.line, cmd.col),
+                        0.4, 2.5, "hatch rough", cmd.line, cmd.col),
+                    "wavelength": 48.0, "step": 6.0, "wave": 0.0,
+                    "overshoot": 0.0, "pin_start": False, "pin_end": False,
+                }
+                refs.append((ref, cmd, "hatch"))
+                _tag(hp, cmd)
+                scene.prims.append(hp)
+              except DslError as ex:
+                errors.append(ex)
+              continue
+
+            if verb == "bool":
+              try:
+                op = kw.get("op", "").strip().lower()
+                base = kw.get("base", "").strip()
+                other = kw.get("with", "").strip()
+                if op not in ("subtract", "union", "intersect"):
+                    err("E012", f"bool 的 op 只支持 subtract / union / intersect，收到 {op!r}",
+                        cmd, cmd.kw_col("op"), len(op))
+                    continue
+                if not base or not other:
+                    err("E013", "bool 要写 base= 和 with= 两个名字", cmd)
+                    continue
+                seq += 1
+                bp = Prim(kind="pathop", z=layer * 100000 + seq, line=cmd.line)
+                bp.grad = {"op": op, "base": base, "with": other}
+                _fill_common(bp, cmd, cur)
+                if "width" in kw:
+                    bp.width = P.as_float(kw["width"], "bool width", cmd.line,
+                                          cmd.kw_col("width"))
+                refs.append((base, cmd, "bool"))
+                refs.append((other, cmd, "bool"))
+                _tag(bp, cmd)
+                scene.prims.append(bp)
+              except DslError as ex:
+                errors.append(ex)
+              continue
+
+            if verb == "along":
+              try:
+                ref = kw.get("ref", "").strip()
+                grp = kw.get("group", "").strip()
+                if not ref or not grp:
+                    err("E013", "along 要写 ref=（路径）和 group=（要复制的组）", cmd)
+                    continue
+                seq += 1
+                ap = Prim(kind="along", z=layer * 100000 + seq, line=cmd.line)
+                ap.grad = {
+                    "ref": ref, "group": grp,
+                    "count": int(P.as_range(
+                        P.as_float(kw.get("count", "5"), "along count", cmd.line, cmd.col),
+                        1, 500, "along count", cmd.line, cmd.col)),
+                    "scale": P.as_range(
+                        P.as_float(kw.get("scale", "1"), "along scale", cmd.line, cmd.col),
+                        0.01, 100, "along scale", cmd.line, cmd.col),
+                    "rot": 1 if P.as_bool(kw.get("rot", "1")) else 0,
+                    # 印章笔刷：spacing 按长度定间距（给了它就忽略 count），
+                    # jitter 让每一枚有随机偏移/旋转/缩放 —— 不然看着是点阵不是刷子
+                    "spacing": P.as_range(
+                        P.as_float(kw.get("spacing", "0"), "along spacing",
+                                   cmd.line, cmd.col),
+                        0, 2000, "along spacing", cmd.line, cmd.col),
+                    "jitter": P.as_range(
+                        P.as_float(kw.get("jitter", "0"), "along jitter",
+                                   cmd.line, cmd.col),
+                        0, 1, "along jitter", cmd.line, cmd.col),
+                }
+                ap.alpha = P.as_range(
+                    P.as_float(kw.get("alpha", "1"), "along alpha", cmd.line, cmd.col),
+                    0, 1, "along alpha", cmd.line, cmd.col)
+                refs.append((ref, cmd, "along"))
+                refs.append((grp, cmd, "along"))
+                _tag(ap, cmd)
+                scene.prims.append(ap)
+              except DslError as ex:
+                errors.append(ex)
+              continue
+
+            if verb == "use":
+                name = pos[0]
+                if name not in scene.groups:
+                    err("E005", f"use 找不到组 {name!r}"
+                                + ("（只能复用之前定义过的组）" if name in names else ""),
+                        cmd, cmd.col, len(name))
+                    continue
+                m = IDENTITY
+                if "flip" in kw:
+                    f = kw["flip"].strip().lower()
+                    if f == "x":
+                        m = compose((-1, 0, 0, 1, 0, 0), m)
+                    elif f == "y":
+                        m = compose((1, 0, 0, -1, 0, 0), m)
+                    else:
+                        err("E012", f"flip 只能是 x 或 y，收到 {f!r}", cmd,
+                            cmd.kw_col("flip"), len(f))
+                if "scale" in kw:
+                    s = P.as_float(kw["scale"], "use scale", cmd.line, cmd.kw_col("scale"))
+                    P.as_range(s, 0.01, 100, "use scale", cmd.line, cmd.kw_col("scale"))
+                    m = compose((s, 0, 0, s, 0, 0), m)
+                if "rot" in kw:
+                    deg = P.as_float(kw["rot"], "use rot", cmd.line, cmd.kw_col("rot"))
+                    r = math.radians(deg)
+                    m = compose((math.cos(r), math.sin(r), -math.sin(r),
+                                 math.cos(r), 0, 0), m)
+                if "at" in kw:
+                    x, y = P.as_pair(kw["at"], "use at", cmd.line, cmd.kw_col("at"))
+                    m = compose((1, 0, 0, 1, x, y), m)
+                # 复制前先把"模板里的名字"映射成一套新名字。
+                # 不映射的话，克隆品里的 grad ref= / clip / shadow ref= 仍然指向**原模板**，
+                # 于是渐变画到原点去了 —— 叶子看着就是一块平色，还不报错。
+                remap: dict[str, str] = {}
+                for idx in scene.groups[name]:
+                    src = scene.prims[idx]
+                    if src.name:
+                        remap[src.name] = f"{src.name}#{cmd.line}_{seq}"
+
+                def _fix(ref):
+                    return remap.get(ref, ref) if isinstance(ref, str) else ref
+
+                for idx in scene.groups[name]:
+                    src = scene.prims[idx]
+                    if src.kind == "shadow":
+                        continue
+                    clone = _clone_prim(src, m)
+                    # use 的产物要能看见：模板组里的图元本来是 invisible 的
+                    # （不然模板自己会在原点画一份），复制出来必须清掉。
+                    clone.invisible = False
+                    clone.use_line = cmd.line
+                    seq += 1
+                    clone.z = layer * 100000 + seq
+                    clone.line = cmd.line
+                    if src.name:
+                        # _clone_prim 默认把名字清掉（怕抢名），这里要显式给新名字：
+                        # 克隆品内部的 grad ref= / clip 得指向**自己这一份**的形状。
+                        clone.name = remap[src.name]
+                    if clone.clip:
+                        clone.clip = tuple(_fix(c) for c in clone.clip)
+                    if clone.grad and clone.grad.get("ref"):
+                        old_ref = clone.grad["ref"]
+                        clone.grad["ref"] = _fix(old_ref)
+                        # 如果参考路径被换成了"克隆品自己的那份"，那它的坐标**已经**
+                        # 跟着 use 的矩阵走过了；这时 mate 必须清掉，否则会再平移一次，
+                        # 位置正好翻倍（叶子里的侧脉就这么飘出去的）。
+                        if old_ref in remap:
+                            clone.mate = None
+                    if clone.ref:
+                        clone.ref = _fix(clone.ref)
+                    _tag(clone)
+                    scene.prims.append(clone)
+                continue
+
+            if verb == "hand":
+                if "preset" in kw:
+                    p = kw["preset"].strip().lower()
+                    if p not in HAND_PRESETS:
+                        err("E012", f"没有这个手感预设 {p!r}（可用："
+                                    f"{', '.join(HAND_PRESETS)}）", cmd,
+                            cmd.kw_col("preset"), len(p))
+                    else:
+                        scene.hand.update(HAND_PRESETS[p])
+                        scene.hand["preset"] = p
+                for key in ("jitter", "taper", "wave", "wavelength", "step", "seed"):
+                    if key in kw:
+                        scene.hand[key] = P.as_float(kw[key], f"hand {key}", cmd.line,
+                                                     cmd.kw_col(key))
+                for key in ("rough", "roughness"):
+                    if key in kw:
+                        scene.hand["roughness"] = P.as_float(kw[key], "hand rough",
+                                                             cmd.line, cmd.kw_col(key))
+                if "width" in kw:
+                    scene.hand["width"] = P.as_float(kw["width"], "hand width",
+                                                     cmd.line, cmd.kw_col("width"))
+                continue
+
+            if verb == "layer":
+                layer = P.as_float(pos[0], "layer", cmd.line, cmd.col)
+                P.as_range(layer, -1000, 1000, "layer", cmd.line, cmd.col)
+                continue
+
+            # ---------------- 图元 ----------------
+            seq += 1
+            z = layer * 100000 + seq
+            name = kw.get("name") if "name" in kw else None
+            prim = Prim(kind=verb, z=z, name=name, line=cmd.line)
+            if name:
                 if not P.NAME_RE.match(name):
-                    err("E004", f"名字只能用字母/数字/下划线/汉字，收到 {name!r}",
-                        cmd, cmd.kw_col("name"), len(name))
+                    err("E004", f"名字只能用字母/数字/下划线/汉字，收到 {name!r}", cmd)
                 elif name in names:
-                    err("E004", f"名字 {name!r} 已经用过了（第 {names[name]} 行）",
-                        cmd, cmd.kw_col("name"), len(name))
+                    err("E004", f"名字 {name!r} 已经用过了（第 {names[name]} 行）", cmd)
                 else:
                     names[name] = cmd.line
-            stack.append(_Group(name, compose(cur, mat), cmd.line,
-                                len(scene.prims),
-                                template=P.as_bool(kw.get("template", "0"))))
-            # 组透明：alpha<1 的组要单独开一层再整体合成，
-            # 这样组内图元重叠的地方不会叠出深色（跟逐个调小 alpha 不一样）。
-            ga = P.as_range(P.as_float(kw.get("alpha", "1"), "group alpha", cmd.line,
-                                       cmd.kw_col("alpha")),
-                            0, 1, "group alpha", cmd.line, cmd.kw_col("alpha"))
-            group_depth.append(len(alpha_stack))     # 进入这层之前的深度
-            if ga < 0.999:
-                alpha_counter[0] += 1
-                gid = alpha_counter[0]
-                gid_alpha[gid] = ga
-                alpha_stack.append(gid)
-            cur = stack[-1].mat
-            continue
 
-        if verb == "endgroup":
-            if not stack:
-                err("E006", "endgroup 多了（前面没有 group）", cmd)
-                continue
-            g = stack.pop()
-            if group_depth:
-                del alpha_stack[group_depth.pop():]   # 退出这一层，退回原深度
-            if g.name:
-                scene.groups[g.name] = list(range(g.start, len(scene.prims)))
-            cur = stack[-1].mat if stack else IDENTITY
-            continue
-
-        if verb == "clip":
-            clip_stack.append(pos[0])
-            continue
-
-        if verb == "endclip":
-            if not clip_stack:
-                err("E006", "endclip 多了（前面没有 clip）", cmd)
-                continue
-            clip_stack.pop()
-            continue
-
-        if verb == "layer" and ("alpha" in kw or "blend" in kw or not pos):
-            # 真图层块：layer alpha=0.6 blend=multiply ... endlayer
-            # 注意：layer 5（只有一个位置参数、没关键字）是老的 z 序写法，走下面那条路
-            layer_seq += 1
-            lid = layer_seq
-            a = P.as_range(
-                P.as_float(kw.get("alpha", "1"), "layer alpha",
-                           cmd.line, cmd.col),
-                0, 1, "layer alpha", cmd.line, cmd.col)
-            mode = kw.get("blend", "normal").strip().lower()
-            if mode not in BLEND_MODES:
-                err("E012", f"layer 不认识混合模式 {mode!r}；可用："
-                           f"{', '.join(BLEND_MODES)}", cmd)
-                continue
-            scene.layer_alpha[lid] = a
-            scene.layer_blend[lid] = mode
-            layer_stack.append((lid, a, mode))
-            continue
-
-        if verb == "endlayer":
-            if not layer_stack:
-                err("E006", "endlayer 多了（前面没有 layer）", cmd)
-                continue
-            layer_stack.pop()
-            continue
-
-        if verb == "blend":
-            mode = pos[0].strip().lower()
-            if mode not in BLEND_MODES:
-                err("E012", f"blend 不认识 {mode!r}；可用：{', '.join(BLEND_MODES)}", cmd)
-                continue
-            blend_stack.append(mode)
-            continue
-
-        if verb == "endblend":
-            if not blend_stack:
-                err("E006", "endblend 多了（前面没有 blend）", cmd)
-                continue
-            blend_stack.pop()
-            continue
-
-        if verb == "shadow":
-          try:
-            ref = kw.get("ref", "").strip()
-            if not ref:
-                err("E013", "shadow 要写 ref=图元名", cmd)
-                continue
-            seq += 1
-            sp = Prim(kind="shadow", z=layer * 100000 + seq, line=cmd.line, ref=ref)
-            sp.dx = P.as_float(kw.get("dx", "0"), "shadow dx", cmd.line, cmd.col)
-            sp.dy = P.as_float(kw.get("dy", "0"), "shadow dy", cmd.line, cmd.col)
-            sp.alpha = P.as_range(
-                P.as_float(kw.get("alpha", "0.25"), "shadow alpha", cmd.line, cmd.col),
-                0, 1, "shadow alpha", cmd.line, cmd.col)
-            sp.fill = P.as_color(kw.get("color", "#000000"), "shadow color",
-                                 cmd.line, cmd.col)
-            sp.blur = P.as_range(
-                P.as_float(kw.get("blur", "0"), "shadow blur", cmd.line, cmd.col),
-                0, 300, "shadow blur", cmd.line, cmd.col)
-            # spread：按轮廓外扩，做出"贴着轮廓走"的阴影（不靠整体偏移）
-            sp.spread = P.as_range(
-                P.as_float(kw.get("spread", "0"), "shadow spread",
-                           cmd.line, cmd.col),
-                0, 300, "shadow spread", cmd.line, cmd.col)
-            refs.append((ref, cmd, "shadow"))
-            _tag(sp)
-            scene.prims.append(sp)
-          except DslError as ex:
-            errors.append(ex)
-          continue
-
-        if verb == "blur":
-          try:
-            radius = P.as_range(P.as_float(pos[0], "blur 半径", cmd.line, cmd.col),
-                                0.5, 300, "blur 半径", cmd.line, cmd.col)
-            alpha = P.as_range(
-                P.as_float(kw.get("alpha", "1"), "blur alpha", cmd.line, cmd.col),
-                0, 1, "blur alpha", cmd.line, cmd.col)
-            blur_seq += 1
-            blur_stack.append((blur_seq, radius, alpha))
-          except DslError as ex:
-            errors.append(ex)
-          continue
-
-        if verb == "endblur":
-            if not blur_stack:
-                err("E006", "endblur 多了（前面没有 blur）", cmd)
-                continue
-            blur_stack.pop()
-            continue
-
-        if verb == "hatch":
-          try:
-            ref = kw.get("ref", "").strip()
-            if not ref:
-                err("E013", "hatch 要写 ref=图元名或组名", cmd)
-                continue
-            seq += 1
-            hp = Prim(kind="hatch", z=layer * 100000 + seq, line=cmd.line, ref=ref)
-            hp.grad = {
-                "angle": P.as_float(kw.get("angle", "45"), "hatch angle", cmd.line, cmd.col),
-                "spacing": P.as_range(
-                    P.as_float(kw.get("spacing", "18"), "hatch spacing", cmd.line, cmd.col),
-                    2, 400, "hatch spacing", cmd.line, cmd.col),
-            }
-            hp.alpha = P.as_range(
-                P.as_float(kw.get("alpha", "1"), "hatch alpha", cmd.line, cmd.col),
-                0, 1, "hatch alpha", cmd.line, cmd.col)
-            hp.stroke = P.as_color(kw.get("color", "#1f2937"), "hatch color",
-                                   cmd.line, cmd.col)
-            hp.pen = {
-                "width": P.as_range(
-                    P.as_float(kw.get("w", "3"), "hatch w", cmd.line, cmd.col),
-                    0.3, 40, "hatch w", cmd.line, cmd.col),
-                "taper": P.as_range(
-                    P.as_float(kw.get("taper", "0.5"), "hatch taper", cmd.line, cmd.col),
-                    0, 1, "hatch taper", cmd.line, cmd.col),
-                "jitter": P.as_range(
-                    P.as_float(kw.get("jitter", "0.6"), "hatch jitter", cmd.line, cmd.col),
-                    0, 3, "hatch jitter", cmd.line, cmd.col),
-                "roughness": P.as_range(
-                    P.as_float(kw.get("rough", "1"), "hatch rough", cmd.line, cmd.col),
-                    0.4, 2.5, "hatch rough", cmd.line, cmd.col),
-                "wavelength": 48.0, "step": 6.0, "wave": 0.0,
-                "overshoot": 0.0, "pin_start": False, "pin_end": False,
-            }
-            refs.append((ref, cmd, "hatch"))
-            _tag(hp, cmd)
-            scene.prims.append(hp)
-          except DslError as ex:
-            errors.append(ex)
-          continue
-
-        if verb == "bool":
-          try:
-            op = kw.get("op", "").strip().lower()
-            base = kw.get("base", "").strip()
-            other = kw.get("with", "").strip()
-            if op not in ("subtract", "union", "intersect"):
-                err("E012", f"bool 的 op 只支持 subtract / union / intersect，收到 {op!r}",
-                    cmd, cmd.kw_col("op"), len(op))
-                continue
-            if not base or not other:
-                err("E013", "bool 要写 base= 和 with= 两个名字", cmd)
-                continue
-            seq += 1
-            bp = Prim(kind="pathop", z=layer * 100000 + seq, line=cmd.line)
-            bp.grad = {"op": op, "base": base, "with": other}
-            _fill_common(bp, cmd, cur)
-            if "width" in kw:
-                bp.width = P.as_float(kw["width"], "bool width", cmd.line,
-                                      cmd.kw_col("width"))
-            refs.append((base, cmd, "bool"))
-            refs.append((other, cmd, "bool"))
-            _tag(bp, cmd)
-            scene.prims.append(bp)
-          except DslError as ex:
-            errors.append(ex)
-          continue
-
-        if verb == "along":
-          try:
-            ref = kw.get("ref", "").strip()
-            grp = kw.get("group", "").strip()
-            if not ref or not grp:
-                err("E013", "along 要写 ref=（路径）和 group=（要复制的组）", cmd)
-                continue
-            seq += 1
-            ap = Prim(kind="along", z=layer * 100000 + seq, line=cmd.line)
-            ap.grad = {
-                "ref": ref, "group": grp,
-                "count": int(P.as_range(
-                    P.as_float(kw.get("count", "5"), "along count", cmd.line, cmd.col),
-                    1, 500, "along count", cmd.line, cmd.col)),
-                "scale": P.as_range(
-                    P.as_float(kw.get("scale", "1"), "along scale", cmd.line, cmd.col),
-                    0.01, 100, "along scale", cmd.line, cmd.col),
-                "rot": 1 if P.as_bool(kw.get("rot", "1")) else 0,
-                # 印章笔刷：spacing 按长度定间距（给了它就忽略 count），
-                # jitter 让每一枚有随机偏移/旋转/缩放 —— 不然看着是点阵不是刷子
-                "spacing": P.as_range(
-                    P.as_float(kw.get("spacing", "0"), "along spacing",
-                               cmd.line, cmd.col),
-                    0, 2000, "along spacing", cmd.line, cmd.col),
-                "jitter": P.as_range(
-                    P.as_float(kw.get("jitter", "0"), "along jitter",
-                               cmd.line, cmd.col),
-                    0, 1, "along jitter", cmd.line, cmd.col),
-            }
-            ap.alpha = P.as_range(
-                P.as_float(kw.get("alpha", "1"), "along alpha", cmd.line, cmd.col),
-                0, 1, "along alpha", cmd.line, cmd.col)
-            refs.append((ref, cmd, "along"))
-            refs.append((grp, cmd, "along"))
-            _tag(ap, cmd)
-            scene.prims.append(ap)
-          except DslError as ex:
-            errors.append(ex)
-          continue
-
-        if verb == "use":
-            name = pos[0]
-            if name not in scene.groups:
-                err("E005", f"use 找不到组 {name!r}"
-                            + ("（只能复用之前定义过的组）" if name in names else ""),
-                    cmd, cmd.col, len(name))
-                continue
-            m = IDENTITY
-            if "flip" in kw:
-                f = kw["flip"].strip().lower()
-                if f == "x":
-                    m = compose((-1, 0, 0, 1, 0, 0), m)
-                elif f == "y":
-                    m = compose((1, 0, 0, -1, 0, 0), m)
-                else:
-                    err("E012", f"flip 只能是 x 或 y，收到 {f!r}", cmd,
-                        cmd.kw_col("flip"), len(f))
-            if "scale" in kw:
-                s = P.as_float(kw["scale"], "use scale", cmd.line, cmd.kw_col("scale"))
-                P.as_range(s, 0.01, 100, "use scale", cmd.line, cmd.kw_col("scale"))
-                m = compose((s, 0, 0, s, 0, 0), m)
-            if "rot" in kw:
-                deg = P.as_float(kw["rot"], "use rot", cmd.line, cmd.kw_col("rot"))
-                r = math.radians(deg)
-                m = compose((math.cos(r), math.sin(r), -math.sin(r),
-                             math.cos(r), 0, 0), m)
-            if "at" in kw:
-                x, y = P.as_pair(kw["at"], "use at", cmd.line, cmd.kw_col("at"))
-                m = compose((1, 0, 0, 1, x, y), m)
-            # 复制前先把"模板里的名字"映射成一套新名字。
-            # 不映射的话，克隆品里的 grad ref= / clip / shadow ref= 仍然指向**原模板**，
-            # 于是渐变画到原点去了 —— 叶子看着就是一块平色，还不报错。
-            remap: dict[str, str] = {}
-            for idx in scene.groups[name]:
-                src = scene.prims[idx]
-                if src.name:
-                    remap[src.name] = f"{src.name}#{cmd.line}_{seq}"
-
-            def _fix(ref):
-                return remap.get(ref, ref) if isinstance(ref, str) else ref
-
-            for idx in scene.groups[name]:
-                src = scene.prims[idx]
-                if src.kind == "shadow":
-                    continue
-                clone = _clone_prim(src, m)
-                # use 的产物要能看见：模板组里的图元本来是 invisible 的
-                # （不然模板自己会在原点画一份），复制出来必须清掉。
-                clone.invisible = False
-                clone.use_line = cmd.line
-                seq += 1
-                clone.z = layer * 100000 + seq
-                clone.line = cmd.line
-                if src.name:
-                    # _clone_prim 默认把名字清掉（怕抢名），这里要显式给新名字：
-                    # 克隆品内部的 grad ref= / clip 得指向**自己这一份**的形状。
-                    clone.name = remap[src.name]
-                if clone.clip:
-                    clone.clip = tuple(_fix(c) for c in clone.clip)
-                if clone.grad and clone.grad.get("ref"):
-                    old_ref = clone.grad["ref"]
-                    clone.grad["ref"] = _fix(old_ref)
-                    # 如果参考路径被换成了"克隆品自己的那份"，那它的坐标**已经**
-                    # 跟着 use 的矩阵走过了；这时 mate 必须清掉，否则会再平移一次，
-                    # 位置正好翻倍（叶子里的侧脉就这么飘出去的）。
-                    if old_ref in remap:
-                        clone.mate = None
-                if clone.ref:
-                    clone.ref = _fix(clone.ref)
-                _tag(clone)
-                scene.prims.append(clone)
-            continue
-
-        if verb == "hand":
-            if "preset" in kw:
-                p = kw["preset"].strip().lower()
-                if p not in HAND_PRESETS:
-                    err("E012", f"没有这个手感预设 {p!r}（可用："
-                                f"{', '.join(HAND_PRESETS)}）", cmd,
-                        cmd.kw_col("preset"), len(p))
-                else:
-                    scene.hand.update(HAND_PRESETS[p])
-                    scene.hand["preset"] = p
-            for key in ("jitter", "taper", "wave", "wavelength", "step", "seed"):
-                if key in kw:
-                    scene.hand[key] = P.as_float(kw[key], f"hand {key}", cmd.line,
-                                                 cmd.kw_col(key))
-            for key in ("rough", "roughness"):
-                if key in kw:
-                    scene.hand["roughness"] = P.as_float(kw[key], "hand rough",
-                                                         cmd.line, cmd.kw_col(key))
-            if "width" in kw:
-                scene.hand["width"] = P.as_float(kw["width"], "hand width",
-                                                 cmd.line, cmd.kw_col("width"))
-            continue
-
-        if verb == "layer":
-            layer = P.as_float(pos[0], "layer", cmd.line, cmd.col)
-            P.as_range(layer, -1000, 1000, "layer", cmd.line, cmd.col)
-            continue
-
-        # ---------------- 图元 ----------------
-        seq += 1
-        z = layer * 100000 + seq
-        name = kw.get("name") if "name" in kw else None
-        prim = Prim(kind=verb, z=z, name=name, line=cmd.line)
-        if name:
-            if not P.NAME_RE.match(name):
-                err("E004", f"名字只能用字母/数字/下划线/汉字，收到 {name!r}", cmd)
-            elif name in names:
-                err("E004", f"名字 {name!r} 已经用过了（第 {names[name]} 行）", cmd)
-            else:
-                names[name] = cmd.line
-
-        try:
-            _fill_common(prim, cmd, cur)
-            if verb == "rect":
-                x = P.as_float(pos[0], "rect x", cmd.line, cmd.col)
-                y = P.as_float(pos[1], "rect y", cmd.line, cmd.col)
-                w = P.as_float(pos[2], "rect 宽", cmd.line, cmd.col)
-                h = P.as_float(pos[3], "rect 高", cmd.line, cmd.col)
-                if w <= 0 or h <= 0:
-                    raise DslError("E007", f"rect 宽高要大于 0，收到 {w:g}×{h:g}",
-                                   cmd.line, cmd.col)
-                if "r" in kw:
-                    prim.radius = P.as_float(kw["r"], "rect 圆角", cmd.line,
-                                             cmd.kw_col("r"))
-                    P.as_range(prim.radius, 0, min(w, h) / 2, "rect 圆角",
-                               cmd.line, cmd.kw_col("r"))
-                    prim.radius *= _scale_of(cur)
-                (x0, y0), (x1, y1) = apply(cur, x, y), apply(cur, x + w, y + h)
-                prim.rect = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
-            elif verb == "circle":
-                cx = P.as_float(pos[0], "circle 圆心 x", cmd.line, cmd.col)
-                cy = P.as_float(pos[1], "circle 圆心 y", cmd.line, cmd.col)
-                r = P.as_float(pos[2], "circle 半径", cmd.line, cmd.col)
-                if r <= 0:
-                    raise DslError("E007", f"半径要大于 0，收到 {r:g}", cmd.line, cmd.col)
-                cx, cy = apply(cur, cx, cy)
-                prim.rect = (cx - r * _scale_of(cur), cy - r * _scale_of(cur),
-                             2 * r * _scale_of(cur), 2 * r * _scale_of(cur))
-                prim.radius = r * _scale_of(cur)
-            elif verb in ("curve", "poly"):
-                pts = P.as_points(pos[0], verb, cmd.line, cmd.col)
-                prim.closed = P.as_bool(kw.get("closed", "0"))
-                if prim.closed and len(pts) < 3:
-                    raise DslError("E009", f"closed {verb} 至少 3 个点，收到 {len(pts)}",
-                                   cmd.line, cmd.col)
-                if len(pts) < 2:
-                    raise DslError("E009", f"{verb} 至少 2 个点，收到 {len(pts)}",
-                                   cmd.line, cmd.col)
-                prim.points = [apply(cur, x, y) for x, y in pts]
-                if verb == "poly":
-                    prim.smooth = 0.0
-                else:
-                    prim.smooth = P.as_range(
-                        P.as_float(kw.get("smooth", "1"), "smooth", cmd.line,
-                                   cmd.kw_col("smooth") if "smooth" in kw else cmd.col),
-                        0, 1, "smooth", cmd.line, cmd.col)
-                # 带 w= 的曲线/多边形用"笔"来描边：能平滑又能抖
-                if "w" in kw:
-                    _fill_pen(prim, cmd, _scale_of(cur), scene.hand)
-                    if prim.stroke is None:
-                        prim.stroke = "#1f2937"
-            elif verb == "ink":
-                pts = P.as_points(pos[0], "ink", cmd.line, cmd.col)
-                if len(pts) < 2:
-                    raise DslError("E009", f"ink 至少 2 个点，收到 {len(pts)}",
-                                   cmd.line, cmd.col)
-                prim.points = [apply(cur, x, y) for x, y in pts]
-                prim.closed = P.as_bool(kw.get("closed", "0"))
-                _fill_pen(prim, cmd, _scale_of(cur), scene.hand)
-            elif verb == "text":
-                x = P.as_float(pos[0], "text x", cmd.line, cmd.col)
-                y = P.as_float(pos[1], "text y", cmd.line, cmd.col)
-                body = pos[2].strip()
-                if body.startswith('"') and body.endswith('"') and len(body) >= 2:
-                    body = body[1:-1]
-                # 正文里的 \n 当换行（多行文字）
-                body = body.replace("\\n", "\n")
-                if not body:
-                    raise DslError("E013", "text 的正文是空的", cmd.line, cmd.col)
-                prim.text = body
-                prim.size = P.as_range(
-                    P.as_float(pos[3], "text 字号", cmd.line, cmd.col), 1, 400,
-                    "text 字号", cmd.line, cmd.col) * _scale_of(cur)
-                if "along" in kw:
-                    ref_name = kw["along"].strip().strip('"')
-                    if not ref_name:
-                        raise DslError("E002", "along= 要写一个形状名",
-                                       cmd.line, cmd.kw_col("along"))
-                    prim.grad["along"] = ref_name
-                    refs.append((ref_name, cmd, "text along"))
-                if "align" in kw:
-                    al = kw["align"].strip().lower()
-                    if al not in ("left", "center", "right"):
-                        raise DslError("E012", f"align 只支持 left/center/right，收到 {al!r}",
-                                       cmd.line, cmd.kw_col("align"), len(al))
-                    prim.align = al
-                if "font" in kw:
-                    prim.font = kw["font"].strip().strip('"')
-                if "color" in kw:
-                    prim.stroke = P.as_color(kw["color"], "color", cmd.line,
-                                             cmd.kw_col("color"))
-                if "tracking" in kw:
-                    prim.tracking = P.as_float(kw["tracking"], "tracking", cmd.line,
-                                               cmd.kw_col("tracking"))
-                if "hand" in kw:
-                    prim.hand = P.as_range(
-                        P.as_float(kw["hand"], "hand", cmd.line, cmd.kw_col("hand")),
-                        0, 1, "hand", cmd.line, cmd.kw_col("hand"))
-                prim.points = [apply(cur, x, y)]
-            elif verb == "grad":
-                ref_name = (kw.get("ref") or "").strip() or None
-                if ref_name:
-                    shape = "ref"
-                else:
-                    if not pos:
-                        raise DslError("E002",
-                                       "grad 要写形状（rect / circle / poly）或用 ref=",
-                                       cmd.line, cmd.col)
-                    shape = pos[0].strip().lower()
-                if "from" not in kw or "to" not in kw:
-                    raise DslError("E013", "grad 要写 from= 和 to= 两个颜色",
-                                   cmd.line, cmd.col, 4)
-                c0 = P.as_color(kw["from"], "grad from", cmd.line, cmd.kw_col("from"))
-                c1 = P.as_color(kw["to"], "grad to", cmd.line, cmd.kw_col("to"))
-                ang = P.as_float(kw.get("dir", "90"), "grad dir", cmd.line,
-                                 cmd.kw_col("dir"))
-                prim.grad = {"from": c0, "to": c1, "dir": ang,
-                             "radial": shape == "circle"}
-                # 自定义渐变轴：两个点定义方向和长度，不必再靠"角度 + 包围盒"去猜。
-                # 弯曲的叶子、斜着的身子，用它颜色才铺得对。
-                if "p0" in kw or "p1" in kw:
-                    if "p0" not in kw or "p1" not in kw:
-                        raise DslError("E013", "自定义轴要 p0= 和 p1= 一起写",
-                                       cmd.line, cmd.col)
-                    a0 = P.as_points(kw["p0"], "grad p0", cmd.line, cmd.kw_col("p0"))
-                    a1 = P.as_points(kw["p1"], "grad p1", cmd.line, cmd.kw_col("p1"))
-                    if len(a0) != 1 or len(a1) != 1:
-                        raise DslError("E002", "p0 / p1 各要一个点，比如 p0=[100,200]",
-                                       cmd.line, cmd.col)
-                    prim.grad["p0"] = apply(cur, a0[0][0], a0[0][1])
-                    prim.grad["p1"] = apply(cur, a1[0][0], a1[0][1])
-                if shape == "ref":
-                    prim.grad["ref"] = ref_name
-                    if not ref_name.startswith("@"):
-                        refs.append((ref_name, cmd, "grad ref"))
-                elif shape == "rect":
-                    if len(pos) != 5:
-                        raise DslError("E002", "grad rect 要 4 个数字（x,y,w,h）",
-                                       cmd.line, cmd.col)
-                    x, y = P.as_float(pos[1], "grad x", cmd.line, cmd.col), \
-                        P.as_float(pos[2], "grad y", cmd.line, cmd.col)
-                    w, h = P.as_float(pos[3], "grad 宽", cmd.line, cmd.col), \
-                        P.as_float(pos[4], "grad 高", cmd.line, cmd.col)
+            try:
+                _fill_common(prim, cmd, cur)
+                if verb == "rect":
+                    x = P.as_float(pos[0], "rect x", cmd.line, cmd.col)
+                    y = P.as_float(pos[1], "rect y", cmd.line, cmd.col)
+                    w = P.as_float(pos[2], "rect 宽", cmd.line, cmd.col)
+                    h = P.as_float(pos[3], "rect 高", cmd.line, cmd.col)
                     if w <= 0 or h <= 0:
-                        raise DslError("E007", "grad rect 宽高要大于 0", cmd.line, cmd.col)
+                        raise DslError("E007", f"rect 宽高要大于 0，收到 {w:g}×{h:g}",
+                                       cmd.line, cmd.col)
+                    if "r" in kw:
+                        prim.radius = P.as_float(kw["r"], "rect 圆角", cmd.line,
+                                                 cmd.kw_col("r"))
+                        P.as_range(prim.radius, 0, min(w, h) / 2, "rect 圆角",
+                                   cmd.line, cmd.kw_col("r"))
+                        prim.radius *= _scale_of(cur)
                     (x0, y0), (x1, y1) = apply(cur, x, y), apply(cur, x + w, y + h)
                     prim.rect = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
-                elif shape == "circle":
-                    if len(pos) != 4:
-                        raise DslError("E002", "grad circle 要 3 个数字（cx,cy,r）",
-                                       cmd.line, cmd.col)
-                    cx = P.as_float(pos[1], "grad cx", cmd.line, cmd.col)
-                    cy = P.as_float(pos[2], "grad cy", cmd.line, cmd.col)
-                    r = P.as_float(pos[3], "grad 半径", cmd.line, cmd.col)
+                elif verb == "circle":
+                    cx = P.as_float(pos[0], "circle 圆心 x", cmd.line, cmd.col)
+                    cy = P.as_float(pos[1], "circle 圆心 y", cmd.line, cmd.col)
+                    r = P.as_float(pos[2], "circle 半径", cmd.line, cmd.col)
                     if r <= 0:
-                        raise DslError("E007", "grad 半径要大于 0", cmd.line, cmd.col)
+                        raise DslError("E007", f"半径要大于 0，收到 {r:g}", cmd.line, cmd.col)
                     cx, cy = apply(cur, cx, cy)
-                    s = _scale_of(cur)
-                    prim.rect = (cx - r * s, cy - r * s, 2 * r * s, 2 * r * s)
-                    prim.radius = r * s
-                elif shape == "poly":
-                    if len(pos) != 2:
-                        raise DslError("E002", "grad poly 要点列", cmd.line, cmd.col)
-                    pts = P.as_points(pos[1], "grad poly", cmd.line, cmd.col)
-                    if len(pts) < 3:
-                        raise DslError("E009", "grad poly 至少 3 个点", cmd.line, cmd.col)
+                    prim.rect = (cx - r * _scale_of(cur), cy - r * _scale_of(cur),
+                                 2 * r * _scale_of(cur), 2 * r * _scale_of(cur))
+                    prim.radius = r * _scale_of(cur)
+                elif verb in ("curve", "poly"):
+                    pts = P.as_points(pos[0], verb, cmd.line, cmd.col)
+                    prim.closed = P.as_bool(kw.get("closed", "0"))
+                    if prim.closed and len(pts) < 3:
+                        raise DslError("E009", f"closed {verb} 至少 3 个点，收到 {len(pts)}",
+                                       cmd.line, cmd.col)
+                    if len(pts) < 2:
+                        raise DslError("E009", f"{verb} 至少 2 个点，收到 {len(pts)}",
+                                       cmd.line, cmd.col)
                     prim.points = [apply(cur, x, y) for x, y in pts]
-                    prim.closed = True
-                else:
-                    raise DslError("E012", f"grad 的形状只支持 rect / circle / poly / ref=，"
-                                           f"收到 {shape!r}", cmd.line, cmd.col, len(shape))
-            elif verb == "ellipse":
-                cx = P.as_float(pos[0], "ellipse 中心 x", cmd.line, cmd.col)
-                cy = P.as_float(pos[1], "ellipse 中心 y", cmd.line, cmd.col)
-                rx = P.as_float(pos[2], "ellipse 横半径", cmd.line, cmd.col)
-                ry = P.as_float(pos[3], "ellipse 纵半径", cmd.line, cmd.col)
-                if rx <= 0 or ry <= 0:
-                    raise DslError("E007", f"椭圆半径要大于 0，收到 {rx:g}×{ry:g}",
-                                   cmd.line, cmd.col)
-                s = _scale_of(cur)
-                cx, cy = apply(cur, cx, cy)
-                prim.kind = "circle"          # 画家那边圆和椭圆是同一条路
-                prim.rect = (cx - rx * s, cy - ry * s, 2 * rx * s, 2 * ry * s)
-                prim.radius = min(rx, ry) * s
-            else:                                    # pragma: no cover
-                raise DslError("E001", f"没有这个命令 {verb!r}", cmd.line, cmd.col)
-            # 几何先解析完，再问"这一笔到底会不会画出东西"。
-            # 顺序反了的话，`rect 1,2,3,四` 会先报"没有 fill"，把真正的错盖掉。
-            if prim.kind in ("curve", "poly", "rect", "circle") \
-                    and prim.fill is None and prim.stroke is None \
-                    and not prim.invisible:
-                raise DslError("E013",
-                               f"{prim.kind} 既没有 fill 也没有 stroke，画不出东西",
-                               cmd.line, cmd.col, len(cmd.verb))
+                    if verb == "poly":
+                        prim.smooth = 0.0
+                    else:
+                        prim.smooth = P.as_range(
+                            P.as_float(kw.get("smooth", "1"), "smooth", cmd.line,
+                                       cmd.kw_col("smooth") if "smooth" in kw else cmd.col),
+                            0, 1, "smooth", cmd.line, cmd.col)
+                    # 带 w= 的曲线/多边形用"笔"来描边：能平滑又能抖
+                    if "w" in kw:
+                        _fill_pen(prim, cmd, _scale_of(cur), scene.hand)
+                        if prim.stroke is None:
+                            prim.stroke = "#1f2937"
+                elif verb == "ink":
+                    pts = P.as_points(pos[0], "ink", cmd.line, cmd.col)
+                    if len(pts) < 2:
+                        raise DslError("E009", f"ink 至少 2 个点，收到 {len(pts)}",
+                                       cmd.line, cmd.col)
+                    prim.points = [apply(cur, x, y) for x, y in pts]
+                    prim.closed = P.as_bool(kw.get("closed", "0"))
+                    _fill_pen(prim, cmd, _scale_of(cur), scene.hand)
+                elif verb == "text":
+                    x = P.as_float(pos[0], "text x", cmd.line, cmd.col)
+                    y = P.as_float(pos[1], "text y", cmd.line, cmd.col)
+                    body = pos[2].strip()
+                    if body.startswith('"') and body.endswith('"') and len(body) >= 2:
+                        body = body[1:-1]
+                    # 正文里的 \n 当换行（多行文字）
+                    body = body.replace("\\n", "\n")
+                    if not body:
+                        raise DslError("E013", "text 的正文是空的", cmd.line, cmd.col)
+                    prim.text = body
+                    prim.size = P.as_range(
+                        P.as_float(pos[3], "text 字号", cmd.line, cmd.col), 1, 400,
+                        "text 字号", cmd.line, cmd.col) * _scale_of(cur)
+                    if "along" in kw:
+                        ref_name = kw["along"].strip().strip('"')
+                        if not ref_name:
+                            raise DslError("E002", "along= 要写一个形状名",
+                                           cmd.line, cmd.kw_col("along"))
+                        prim.grad["along"] = ref_name
+                        refs.append((ref_name, cmd, "text along"))
+                    if "align" in kw:
+                        al = kw["align"].strip().lower()
+                        if al not in ("left", "center", "right"):
+                            raise DslError("E012", f"align 只支持 left/center/right，收到 {al!r}",
+                                           cmd.line, cmd.kw_col("align"), len(al))
+                        prim.align = al
+                    if "font" in kw:
+                        prim.font = kw["font"].strip().strip('"')
+                    if "color" in kw:
+                        prim.stroke = P.as_color(kw["color"], "color", cmd.line,
+                                                 cmd.kw_col("color"))
+                    if "tracking" in kw:
+                        prim.tracking = P.as_float(kw["tracking"], "tracking", cmd.line,
+                                                   cmd.kw_col("tracking"))
+                    if "hand" in kw:
+                        prim.hand = P.as_range(
+                            P.as_float(kw["hand"], "hand", cmd.line, cmd.kw_col("hand")),
+                            0, 1, "hand", cmd.line, cmd.kw_col("hand"))
+                    prim.points = [apply(cur, x, y)]
+                elif verb == "grad":
+                    ref_name = (kw.get("ref") or "").strip() or None
+                    if ref_name:
+                        shape = "ref"
+                    else:
+                        if not pos:
+                            raise DslError("E002",
+                                           "grad 要写形状（rect / circle / poly）或用 ref=",
+                                           cmd.line, cmd.col)
+                        shape = pos[0].strip().lower()
+                    if "from" not in kw or "to" not in kw:
+                        raise DslError("E013", "grad 要写 from= 和 to= 两个颜色",
+                                       cmd.line, cmd.col, 4)
+                    c0 = P.as_color(kw["from"], "grad from", cmd.line, cmd.kw_col("from"))
+                    c1 = P.as_color(kw["to"], "grad to", cmd.line, cmd.kw_col("to"))
+                    ang = P.as_float(kw.get("dir", "90"), "grad dir", cmd.line,
+                                     cmd.kw_col("dir"))
+                    prim.grad = {"from": c0, "to": c1, "dir": ang,
+                                 "radial": shape == "circle"}
+                    # 自定义渐变轴：两个点定义方向和长度，不必再靠"角度 + 包围盒"去猜。
+                    # 弯曲的叶子、斜着的身子，用它颜色才铺得对。
+                    if "p0" in kw or "p1" in kw:
+                        if "p0" not in kw or "p1" not in kw:
+                            raise DslError("E013", "自定义轴要 p0= 和 p1= 一起写",
+                                           cmd.line, cmd.col)
+                        a0 = P.as_points(kw["p0"], "grad p0", cmd.line, cmd.kw_col("p0"))
+                        a1 = P.as_points(kw["p1"], "grad p1", cmd.line, cmd.kw_col("p1"))
+                        if len(a0) != 1 or len(a1) != 1:
+                            raise DslError("E002", "p0 / p1 各要一个点，比如 p0=[100,200]",
+                                           cmd.line, cmd.col)
+                        prim.grad["p0"] = apply(cur, a0[0][0], a0[0][1])
+                        prim.grad["p1"] = apply(cur, a1[0][0], a1[0][1])
+                    if shape == "ref":
+                        prim.grad["ref"] = ref_name
+                        if not ref_name.startswith("@"):
+                            refs.append((ref_name, cmd, "grad ref"))
+                    elif shape == "rect":
+                        if len(pos) != 5:
+                            raise DslError("E002", "grad rect 要 4 个数字（x,y,w,h）",
+                                           cmd.line, cmd.col)
+                        x, y = P.as_float(pos[1], "grad x", cmd.line, cmd.col), \
+                            P.as_float(pos[2], "grad y", cmd.line, cmd.col)
+                        w, h = P.as_float(pos[3], "grad 宽", cmd.line, cmd.col), \
+                            P.as_float(pos[4], "grad 高", cmd.line, cmd.col)
+                        if w <= 0 or h <= 0:
+                            raise DslError("E007", "grad rect 宽高要大于 0", cmd.line, cmd.col)
+                        (x0, y0), (x1, y1) = apply(cur, x, y), apply(cur, x + w, y + h)
+                        prim.rect = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+                    elif shape == "circle":
+                        if len(pos) != 4:
+                            raise DslError("E002", "grad circle 要 3 个数字（cx,cy,r）",
+                                           cmd.line, cmd.col)
+                        cx = P.as_float(pos[1], "grad cx", cmd.line, cmd.col)
+                        cy = P.as_float(pos[2], "grad cy", cmd.line, cmd.col)
+                        r = P.as_float(pos[3], "grad 半径", cmd.line, cmd.col)
+                        if r <= 0:
+                            raise DslError("E007", "grad 半径要大于 0", cmd.line, cmd.col)
+                        cx, cy = apply(cur, cx, cy)
+                        s = _scale_of(cur)
+                        prim.rect = (cx - r * s, cy - r * s, 2 * r * s, 2 * r * s)
+                        prim.radius = r * s
+                    elif shape == "poly":
+                        if len(pos) != 2:
+                            raise DslError("E002", "grad poly 要点列", cmd.line, cmd.col)
+                        pts = P.as_points(pos[1], "grad poly", cmd.line, cmd.col)
+                        if len(pts) < 3:
+                            raise DslError("E009", "grad poly 至少 3 个点", cmd.line, cmd.col)
+                        prim.points = [apply(cur, x, y) for x, y in pts]
+                        prim.closed = True
+                    else:
+                        raise DslError("E012", f"grad 的形状只支持 rect / circle / poly / ref=，"
+                                               f"收到 {shape!r}", cmd.line, cmd.col, len(shape))
+                elif verb == "ellipse":
+                    cx = P.as_float(pos[0], "ellipse 中心 x", cmd.line, cmd.col)
+                    cy = P.as_float(pos[1], "ellipse 中心 y", cmd.line, cmd.col)
+                    rx = P.as_float(pos[2], "ellipse 横半径", cmd.line, cmd.col)
+                    ry = P.as_float(pos[3], "ellipse 纵半径", cmd.line, cmd.col)
+                    if rx <= 0 or ry <= 0:
+                        raise DslError("E007", f"椭圆半径要大于 0，收到 {rx:g}×{ry:g}",
+                                       cmd.line, cmd.col)
+                    s = _scale_of(cur)
+                    cx, cy = apply(cur, cx, cy)
+                    prim.kind = "circle"          # 画家那边圆和椭圆是同一条路
+                    prim.rect = (cx - rx * s, cy - ry * s, 2 * rx * s, 2 * ry * s)
+                    prim.radius = min(rx, ry) * s
+                else:                                    # pragma: no cover
+                    raise DslError("E001", f"没有这个命令 {verb!r}", cmd.line, cmd.col)
+                # 几何先解析完，再问"这一笔到底会不会画出东西"。
+                # 顺序反了的话，`rect 1,2,3,四` 会先报"没有 fill"，把真正的错盖掉。
+                if prim.kind in ("curve", "poly", "rect", "circle") \
+                        and prim.fill is None and prim.stroke is None \
+                        and not prim.invisible:
+                    raise DslError("E013",
+                                   f"{prim.kind} 既没有 fill 也没有 stroke，画不出东西",
+                                   cmd.line, cmd.col, len(cmd.verb))
+            except DslError as ex:
+                errors.append(ex)
+                continue
+
+            _tag(prim, cmd)
+            scene.prims.append(prim)
+
         except DslError as ex:
             errors.append(ex)
             continue
-
-        _tag(prim, cmd)
-        scene.prims.append(prim)
-
     if not saw_canvas and not reported_missing_canvas:
         errors.append(DslError("E008", "整个文件没有 canvas 行", 1, 1))
     if clip_stack:

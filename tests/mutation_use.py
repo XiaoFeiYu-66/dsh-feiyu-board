@@ -21,9 +21,9 @@ MUTATIONS = [
      '        clone.grad["p1"] = apply(m, *clone.grad["p1"])',
      "    pass"),
     ("撤销 mate 清零",
-     "                    if old_ref in remap:\n"
-     "                        clone.mate = None",
-     "                    pass"),
+     "                        if old_ref in remap:\n"
+     "                            clone.mate = None",
+     "                        pass"),
 ]
 
 

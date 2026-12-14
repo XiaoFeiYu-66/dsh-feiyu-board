@@ -1,6 +1,6 @@
 # 小飞鱼画板 · dsh-feiyu-board
 
-> **v1.12.0** · 2026-12-15 · [变更记录](CHANGELOG.md)
+> **v1.13.0** · 2026-12-15 · [变更记录](CHANGELOG.md)
 > 判版本：`fyb --version`。文档和行为对不上时，先比版本号。
 
 一个**用文本描述画面**、由 Python 渲染成 PNG 的小画板。
@@ -63,8 +63,8 @@ fyb/            引擎本体（编译 → IR → 渲染）
   blur.py         快速模糊
   trace.py        参考图 → 点列（骨架 / 轮廓）
   cli.py          命令行
-scenes/         23 个示例场景，都能直接跑
-tests/          16 个测试脚本
+scenes/         示例场景，都能直接跑（索引见 scenes/README.md）
+tests/          功能测试 + 变异测试 + fuzz（总入口 python tests/run_all.py）
 tools/          辅助脚本（参考图网格、手部生成器、JS 对照）
 samples/        几张渲染结果
 plugin/         **DSH 插件**：侧栏面板 + 画廊 + 实时预览（见下一节）
@@ -190,6 +190,15 @@ python -m fyb trace  refs/hands.jpg --mode skeleton --out scenes/hand.fyb
 
 ## 七、测试
 
+一条命令跑全部（功能 + 变异 + fuzz），CI 跑的也是它：
+
+```bash
+python tests/run_all.py
+python tests/check_scenes.py   # 63 个场景全部能编译
+```
+
+单项：
+
 ```bash
 python tests/run_good.py     # 6 个正常场景
 python tests/run_bad.py      # 17 个错误用例，断言错误码和行号
@@ -206,6 +215,16 @@ python tests/run_use.py      # use 复用的引用重映射
 python tests/run_posterize.py  # 图片按颜色分层矢量化
 python tests/run_texdir.py     # 纹理跟着笔走
 python tests/run_balance.py    # 构图体检（覆盖率网格）
+python tests/run_fit.py        # 构图排版（scale/at 解算）
+python tests/run_compare.py    # 参考图对照
+python tests/run_text.py       # 多行 / 字距 / 沿路径文字
+python tests/run_color_jitter.py  # 每笔颜色微抖
+python tests/run_layer.py      # 真图层
+python tests/run_shadow.py     # 贴轮廓阴影
+python tests/run_stamp.py      # 印章笔刷
+python tests/run_lint.py       # check 警告
+python tests/run_fuzz.py       # 随机输入不崩
+python tests/mutation_*.py     # 变异测试：撤销守卫必须让对应测试失败
 python tests/pen_parity.py   # 和 JS 版笔的数值对照（没有 node 会跳过）
 ```
 

@@ -66,6 +66,13 @@ check("真图层：multiply 确实压暗了底图",
       lum(px(layer, *ON_X)) < lum(px(layer, *OFF)) - 5,
       f"笔上 {lum(px(layer, *ON_X)):.0f} vs 底图 {lum(px(layer, *OFF)):.0f}")
 
+# 3b) 和"同样的层但用 normal 合成"对比：multiply 应该更深
+#     （只和底图比是不够的：normal 盖上去也会比底图暗，撤销 blend 照样能过）
+norm = HEAD + BASE + "layer\n" + CROSS + "endlayer\n"
+check("真图层：multiply 比 normal 合成更深",
+      lum(px(layer, *ON_X)) < lum(px(norm, *ON_X)) - 8,
+      f"multiply {lum(px(layer, *ON_X)):.0f} vs normal {lum(px(norm, *ON_X)):.0f}")
+
 # 4) layer alpha=0.5：整层半透明；层内重叠不会再加深
 semi = HEAD + BASE + "layer alpha=0.5\n" + CROSS + "endlayer\n"
 d2 = abs(lum(px(semi, *CENTER)) - lum(px(semi, *ON_X)))
@@ -92,6 +99,12 @@ r = compile_text(HEAD + "endlayer\n" + BASE)
 check("多余的 endlayer 会报 E006",
       (not r.ok) and r.errors[0].code == "E006",
       str([(e.code, e.message[:40]) for e in r.errors]))
+
+# 8) layer alpha 真的在合成时生效（0.5 比 1 浅）
+full = HEAD + BASE + "layer alpha=1\n" + CROSS + "endlayer\n"
+check("layer alpha=0.5 比 alpha=1 浅",
+      lum(px(semi, *ON_X)) > lum(px(full, *ON_X)) + 10,
+      f"半透明 {lum(px(semi, *ON_X)):.0f} vs 不透明 {lum(px(full, *ON_X)):.0f}")
 
 print()
 if fails:
