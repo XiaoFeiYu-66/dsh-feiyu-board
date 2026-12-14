@@ -1,0 +1,28 @@
+canvas 900x720
+bg #F4EFE6
+hand preset=clean seed=12
+
+text 50,50 "v1.12 三件：颜色微抖 · 多行/字距 · 沿路径文字" 20 align=left color=#7A6E5E
+
+# ── ① 颜色微抖：同一支笔，左边不抖，右边抖 ──────────
+ink [60,120 380,120] w=24 color=#3B342B jitter=0
+ink [60,170 380,170] w=24 color=#3B342B jitter=0 color_jitter=0.45
+
+ink [460,120 780,120] w=24 color=#A8542C jitter=0
+ink [460,170 780,170] w=24 color=#A8542C jitter=0 color_jitter=0.45
+
+text 50,215 "↑ 上：color_jitter=0　下：color_jitter=0.45（同一支笔，颜色会飘）" 15 align=left color=#8A7F70
+
+# ── ② 多行文字 + 字距 ──────────────────────────────
+text 60,300 "第一行\n第二行\n第三行" 26 color=#3B342B
+text 420,300 "字 距 拉 开" 26 color=#3B342B tracking=10
+text 420,360 "字 距 拉 开" 26 color=#3B342B tracking=0
+
+text 50,430 "↑ 左：\\n 换行　右：tracking=10 / tracking=0" 15 align=left color=#8A7F70
+
+# ── ③ 沿路径文字 ────────────────────────────────────
+curve [80,560 300,490 560,540 840,470] fill=none stroke=none name=字路
+text 0,0 "沿着这条路走一走" 30 color=#B24A2E along=字路
+text 0,0 "居中对齐" 24 color=#5B6B7A align=center along=字路
+
+text 50,620 "↑ along= 路径名：每字跟着路径切线转" 15 align=left color=#8A7F70
