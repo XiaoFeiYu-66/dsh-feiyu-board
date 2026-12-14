@@ -60,6 +60,10 @@ class Prim:
     grad: dict = field(default_factory=dict)
     # 显式写了 fill=none stroke=none：只当几何用（给 clip / hatch 当靶子），不画
     invisible: bool = False
+    # 模板组（template=1）里的子图元：天生不可见，不算"没人引用的不可见形状"
+    template: bool = False
+    # 来自哪一行 `use`（0 = 不是 use 克隆出来的）—— fit 用它量这个 use 占多大
+    use_line: int = 0
 
 
 @dataclass

@@ -30,6 +30,7 @@ def cmd_check(path: Path, as_json: bool) -> int:
             "ms": round(dt, 1),
             "errors": [{"code": e.code, "line": e.line, "col": e.col,
                         "message": e.message} for e in res.errors],
+            "warnings": list(res.scene.warnings) if res.scene else [],
             "prims": len(res.scene.prims) if res.scene else 0,
         }, ensure_ascii=False, indent=1))
         return EXIT_OK if res.ok else EXIT_DSL
@@ -272,6 +273,98 @@ hand preset=pencil seed=77
         cov = f"，骨架覆盖 {covered / total:.0%}"
     print(f"{out}  {cw}×{height}  {len(lines)} 条线 / {n} 个点"
           f"（原图 {iw}×{ih}，简化 eps={eps:g}{cov}）")
+    return EXIT_OK
+
+
+def cmd_fit(path: Path, margin: float, apply: bool, target: str | None) -> int:
+    """构图排版：量墨迹包围盒 → 解出该用的 scale/at，可写回唯一的 use 行。"""
+    from .fit import find_uses, measure, plan, rewrite_use
+    from .painter import _prim_bounds, render
+
+    res = compile_file(str(path))
+    if not res.ok:
+        print(format_all(res.errors, _read(path), str(path)))
+        return EXIT_DSL
+    cv = render(res.scene, scale=1)
+    bg = (255, 255, 255)
+    raw = (res.scene.bg or "#ffffff").lstrip("#")
+    if len(raw) == 6:
+        bg = (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+    bbox = measure(cv.img, bg=bg)
+    if bbox is None:
+        print("画布上没有任何墨迹，没什么可排的。")
+        return EXIT_OK
+    w, h = res.scene.width, res.scene.height
+    p = plan(w, h, bbox, margin)
+    x0, y0, x1, y1 = bbox
+    print(f"{path.name}  {w}×{h}  墨迹 x {x0}..{x1}  y {y0}..{y1}"
+          f"（{p['width']}×{p['height']}）  占宽 {p['fill_w']:.0%} 占高 {p['fill_h']:.0%}")
+    print(f"  留白：左 {x0}  右 {w - 1 - x1}  上 {y0}  下 {h - 1 - y1}")
+    print(f"  要填满（每边留 {margin:.0%}）需要放大 {p['k']:.2f}×，再平移 "
+          f"({p['dx']:+.0f}, {p['dy']:+.0f})")
+
+    text = _read(path)
+    uses = find_uses(text)
+    if target:
+        uses = [u for u in uses if u["name"] == target]
+        if not uses:
+            print(f"  找不到名为 {target!r} 的 use")
+            return EXIT_DSL
+    if not uses:
+        print("  没有 use … at=… scale=… 可改 —— 把主体包进 template 组，再用 use 摆上去，")
+        print("  就能用 --apply 自动写回（做法见 DSL.md §6 与 tools/fit.py）。")
+        return EXIT_OK
+    if len(uses) > 1 and not target:
+        print("  场景里有多个 use，不知道改哪个：")
+        for u in uses:
+            print(f"    第 {u['line']} 行  use {u['name']} at={list(u['at'])} scale={u['scale']}")
+        print("  用 --use <组名> 指定一个。")
+        return EXIT_OK
+
+    u = uses[0]
+
+    # 量**这个 use 的图元**（不含题签文字），否则文字会把包围盒撑大，算出来的 k 偏小。
+    ctx = {"scene": res.scene,
+           "by_name": {q.name: q for q in res.scene.prims if q.name},
+           "groups": res.scene.groups}
+    bx0 = by0 = bx1 = by1 = None
+    for q in res.scene.prims:
+        if q.use_line != u["line"]:
+            continue
+        r = _prim_bounds(q, ctx)
+        if r is None:
+            continue
+        bx0 = r.left() if bx0 is None else min(bx0, r.left())
+        by0 = r.top() if by0 is None else min(by0, r.top())
+        bx1 = r.right() if bx1 is None else max(bx1, r.right())
+        by1 = r.bottom() if by1 is None else max(by1, r.bottom())
+    if bx0 is not None:
+        nb = (int(bx0), int(by0), int(bx1), int(by1))
+        p = plan(w, h, nb, margin)
+        print(f"  use {u['name']} 自身占 x {nb[0]}..{nb[2]}  y {nb[1]}..{nb[3]}"
+              f"（{p['width']}×{p['height']}，占宽 {p['fill_w']:.0%} 占高 {p['fill_h']:.0%}）")
+        print(f"  按它来排：放大 {p['k']:.2f}×，平移 ({p['dx']:+.0f}, {p['dy']:+.0f})")
+
+    new_scale = u["scale"] * p["k"]
+    new_at = (u["at"][0] * p["k"] + p["dx"], u["at"][1] * p["k"] + p["dy"])
+    new_line = rewrite_use(u["text"], new_at, new_scale)
+    print(f"  use 在第 {u['line']} 行：{u['text'].strip()}")
+    print(f"  建议改成：{new_line.strip()}")
+    if not apply:
+        print("  （加 --apply 写回文件）")
+        return EXIT_OK
+
+    lines = text.splitlines()
+    lines[u["line"] - 1] = new_line
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    res2 = compile_file(str(path))
+    if not res2.ok:
+        print("  写回后编译失败，检查一下文件。")
+        return EXIT_DSL
+    cv2 = render(res2.scene, scale=1)
+    bbox2 = measure(cv2.img, bg=bg)
+    if bbox2 is not None:
+        print(f"  写回后：墨迹 x {bbox2[0]}..{bbox2[2]}  y {bbox2[1]}..{bbox2[3]}")
     return EXIT_OK
 
 
@@ -669,6 +762,14 @@ def main(argv=None) -> int:
     bl.add_argument("--out", default=None, help="体检图输出路径")
     bl.add_argument("--no-png", action="store_true", help="只打文字，不出图")
 
+    ft = sub.add_parser("fit", help="构图排版：量墨迹包围盒，解出该用的 scale/at")
+    ft.add_argument("file")
+    ft.add_argument("--margin", type=float, default=0.06,
+                    help="每边留白占画布的比例（默认 0.06）")
+    ft.add_argument("--apply", action="store_true", help="把建议写回唯一的 use 行")
+    ft.add_argument("--use", dest="use_name", default=None,
+                    help="场景里有多个 use 时，指定要改哪个组名")
+
     a = ap.parse_args(argv)
     path = Path(getattr(a, "file", None)
                 or getattr(a, "target", None)
@@ -676,6 +777,8 @@ def main(argv=None) -> int:
     if not path.exists():
         print(f"文件不存在：{path}", file=sys.stderr)
         return EXIT_DSL
+    if a.cmd == "fit":
+        return cmd_fit(path, max(0.0, min(0.4, a.margin)), a.apply, a.use_name)
     if a.cmd == "balance":
         try:
             c, r = str(a.cells).lower().split("x")

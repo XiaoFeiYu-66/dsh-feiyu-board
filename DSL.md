@@ -1,6 +1,6 @@
 # 小飞鱼画板 · DSL 速查
 
-> **版本 1.9.0**（2026-11-25）。改了行为看 `CHANGELOG.md`；
+> **版本 1.10.0**（2026-12-15）。改了行为看 `CHANGELOG.md`；
 > 如果这里的描述和你手上的包对不上，先比版本号——文档漂移比 bug 更难查。
 
 给任何要画一张的会话看：**先读完这一段，再动手**。
@@ -376,6 +376,7 @@ $py = "…\dsh-feiyu-board\.venv\Scripts\python.exe"
 & $py -m fyb trace  refs\room.jpg  --mode contour  --invert --out scenes\room.fyb
 & $py -m fyb posterize 参考图.png --out scenes\chibi.fyb --colors 28
 & $py -m fyb balance scenes\x.fyb --cells 4x3 --grid thirds
+& $py -m fyb fit     scenes\x.fyb --use 株      # 构图排版：解出 scale/at
 ```
 
 ### `render` 的 `--scale` 到底缩放什么
@@ -463,6 +464,39 @@ $py = "…\dsh-feiyu-board\.venv\Scripts\python.exe"
 - "太满"只在**每格都超过 40%** 时才报——满版构图（房间、风景）不该被误判。
 - 空格超过 4 个就只报数量 + 集中在哪几列/行，免得刷屏。
 - 数字只是提示：**居中构图本来就该四角空**（马克杯、图标），别机械地追求"填满"。
+
+### `fyb fit`：构图排版（解出 scale/at）
+
+`balance` 只报"哪几格空"；`fit` 给出**具体数字**：墨迹占画布多少、四边留白多少、
+要填满该用多少 `scale` 和 `at`。
+
+```powershell
+& $py -m fyb fit scenes\x.fyb                # 只看，不改
+& $py -m fyb fit scenes\x.fyb --use 株        # 场景有多个 use 时指定哪个
+& $py -m fyb fit scenes\x.fyb --use 株 --apply  # 写回文件并重新渲染验证
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--margin 0.06` | 每边留白占画布的比例 |
+| `--use <组名>` | 场景里有多个 `use` 时指定要调的那个 |
+| `--apply` | 把建议写回对应的 `use` 行（只改 at / scale） |
+
+- 能 `--apply` 的前提：被调的东西是用 **`use 组 at=[…] scale=…`** 摆上去的
+  （`use` 的变换是 `p' = p·s + at`，所以 `new_scale = s·k`、`new_at = at·k + D`）。
+- 量的是**那个 use 自己的图元**（不含题签文字），否则文字会把包围盒撑大、算小 k。
+
+### `fyb check` 的警告（不阻止编译）
+
+有些写法**能编译但画出来的不是本意**。这些只警告、不报错：
+`scene.warnings`，`check --json` 里的 `warnings` 字段。
+
+| 警告 | 意思 |
+|---|---|
+| `shadow ref=X 写在形状后面` | 影子会盖在形状上；挪到形状之前 |
+| `'X' 不可见又没人引用` | `fill=none stroke=none` 的形状没被 clip/hatch/bool/shadow/along/grad 用到 |
+| `整块在画布外` | 这个图元的所有点都在画布外，永远画不出来 |
+| `文字右缘/左缘超出画布` | 按字数估的宽度（西文 0.55×字号），可能被裁掉 |
 
 ## 8. 已知的边界
 

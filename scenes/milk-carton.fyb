@@ -13,6 +13,8 @@ let 白 = #FAF7F0
 let 蓝 = #9DB8D2
 let 腮红 = #F4B0A4
 
+shadow ref=身 dx=8 dy=22 blur=34 alpha=0.16 color=#8A6B4A
+
 group at=[470,610]
 
   # 0) 耳朵先画 —— 它要"从盒子后面支出来"，画在屋顶后面才对。
@@ -49,6 +51,5 @@ group at=[470,610]
 
 endgroup
 
-shadow ref=身 dx=8 dy=22 blur=34 alpha=0.16 color=#8A6B4A
 
 text 60,1130 "牛奶盒 · 照参考图" 26 align=left color=#8A7360 hand=0.3

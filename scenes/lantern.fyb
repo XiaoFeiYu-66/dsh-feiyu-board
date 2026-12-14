@@ -12,6 +12,8 @@ let 金 = #F3C24B
 let 金深 = #D79E2B
 let 线 = #3B2E27
 
+shadow ref=身 dx=10 dy=26 blur=40 alpha=0.16 color=#8A6B4A
+
 group at=[500,560]
 
   # 1) 灯身：16 个点落在椭圆上 —— 直接拿圆角方会显得"方"
@@ -79,6 +81,5 @@ group at=[500,560]
 
 endgroup
 
-shadow ref=身 dx=10 dy=26 blur=40 alpha=0.16 color=#8A6B4A
 
 text 60,1130 "灯笼 · 照参考图" 26 align=left color=#8A7360 hand=0.3

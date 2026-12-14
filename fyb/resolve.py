@@ -123,6 +123,8 @@ def build(commands: list[P.Command], source_lines: list[tuple[int, str]]) -> Sce
             p.groups = tuple(alpha_stack)
         if any(g.template for g in stack):
             p.invisible = True
+            # 模板子图元"不可见"是设计如此，不算"没人引用的不可见形状"
+            p.template = True
 
     for idx, cmd in enumerate(commands):
         verb, kw, pos = cmd.verb, cmd.kw, cmd.pos
@@ -478,6 +480,7 @@ def build(commands: list[P.Command], source_lines: list[tuple[int, str]]) -> Sce
                 # use 的产物要能看见：模板组里的图元本来是 invisible 的
                 # （不然模板自己会在原点画一份），复制出来必须清掉。
                 clone.invisible = False
+                clone.use_line = cmd.line
                 seq += 1
                 clone.z = layer * 100000 + seq
                 clone.line = cmd.line
@@ -757,9 +760,94 @@ def build(commands: list[P.Command], source_lines: list[tuple[int, str]]) -> Sce
     _check_along_cycles(scene, errors)
     if errors:
         raise _Multi(errors)
+    _lint(scene)
     scene.group_alpha = dict(gid_alpha)
     scene.meta["prims"] = len(scene.prims)
     return scene
+
+
+def _lint(scene) -> None:
+    """能编译、但多半不是本意的写法 —— 记进 scene.warnings，**不阻止编译**。
+
+    这些都是踩过的坑：能出图，但图上少了/多了东西却不报错。
+    警告只提示，修不修由作者决定。
+    """
+    w, h = scene.width, scene.height
+    warn = scene.warnings.append
+    by_name = {p.name: p for p in scene.prims if p.name}
+
+    # 1) shadow 写在了被投影形状的**后面** → 它会盖在形状上
+    for p in scene.prims:
+        if p.kind != "shadow" or p.invisible:
+            continue
+        tgt = by_name.get(p.ref or "")
+        if tgt is not None and not tgt.invisible and tgt.z < p.z:
+            warn(f"L{p.line}: shadow ref={p.ref} 写在形状后面，会画在它上面 —— "
+                 f"把 shadow 挪到形状之前")
+
+    # 2) 显式不可见的形状没人引用（模板子图元跳过，那是设计如此）
+    used: set[str] = set()
+    for p in scene.prims:
+        for ref in (p.clip or ()):
+            used.add(ref)
+        if p.kind in ("shadow", "hatch") and p.ref:
+            used.add(p.ref)
+        if p.kind in ("grad", "along"):
+            ref = (p.grad or {}).get("ref")
+            if ref:
+                used.add(ref)
+            grp = (p.grad or {}).get("group")
+            if grp:
+                used.add(grp)
+        if p.kind == "pathop":
+            for k in ("base", "with"):
+                if (p.grad or {}).get(k):
+                    used.add(p.grad[k])
+    for gid in scene.groups.values():
+        for i in gid:
+            if 0 <= i < len(scene.prims) and scene.prims[i].kind in ("shadow", "hatch"):
+                pass
+    for p in scene.prims:
+        if not p.invisible or p.template or not p.name:
+            continue
+        if p.kind in ("curve", "poly", "rect", "circle", "ellipse") \
+                and p.fill is None and p.stroke is None and p.name not in used:
+            warn(f"L{p.line}: {p.name!r} 不可见（fill=none stroke=none）又没人引用它 —— "
+                 f"本意是给 clip/hatch/bool/shadow/along/grad 当靶子，那就引用它；否则删掉")
+
+    # 3) 整块都在画布外（永远画不出来）
+    for p in scene.prims:
+        if p.invisible or p.kind in ("text", "along", "grad", "pathop", "shadow"):
+            continue
+        pts = getattr(p, "points", None) or []
+        if not pts:
+            continue
+        xs = [q[0] for q in pts]
+        ys = [q[1] for q in pts]
+        if max(xs) < 0 or min(xs) > w or max(ys) < 0 or min(ys) > h:
+            warn(f"L{p.line}: {p.kind} 整块在画布外（x {min(xs):.0f}..{max(xs):.0f}，"
+                 f"y {min(ys):.0f}..{max(ys):.0f}）—— 不会出现在图上")
+
+    # 4) 文字贴边 / 估出来会出界（宽度是估的，用 0.55×字号 当西文字宽）
+    for p in scene.prims:
+        if p.kind != "text" or p.invisible or not p.points:
+            continue
+        x, y = p.points[0]
+        est = sum(p.size if ord(ch) > 0x2E80 else p.size * 0.55
+                  for ch in (p.text or "")) or 0.0
+        if p.align == "center":
+            left = x - est / 2
+        elif p.align == "right":
+            left = x - est
+        else:
+            left = x
+        right = left + est
+        if y < 0 or y > h + 2:
+            warn(f"L{p.line}: 文字基线 y={y:g} 在画布外（画布高 {h}）")
+        elif right > w + 2 and p.align != "right":
+            warn(f"L{p.line}: 文字右缘估到 {right:.0f}，超过画布宽 {w} —— 可能被裁掉")
+        elif left < -2:
+            warn(f"L{p.line}: 文字左缘估到 {left:.0f}，在画布外 —— 可能被裁掉")
 
 
 def _check_along_cycles(scene, errors: list[DslError]) -> None:
