@@ -61,9 +61,16 @@ def py_capture(scene: dict) -> list:
 
 
 def main() -> int:
+    # 这份 JS 标准答案在仓库**外面**的兄弟目录（draw-plan/dsh-scribble-review），
+    # 是为了给移植版对数值用的；别人 clone 下来、或者 CI 上都没有它 —— 那就跳过，
+    # 不是失败。以前只在"缺 node / 缺 oracle"时跳过，缺 scribble 时会让 CI 红。
+    scribble = ROOT.parent / "draw-plan" / "dsh-scribble-review" / "lib" / "render.js"
     if NODE is None or not ORACLE.exists():
         print("跳过：找不到 node 或 js-oracle（这项比对需要 JS 版标准答案）")
         print("想跑就设环境变量 FYB_NODE 指向 node.exe")
+        return 0
+    if not scribble.exists():
+        print("跳过：找不到 dsh-scribble 的 JS 源（不是本机对照环境）")
         return 0
     scene = json.loads(SCENE.read_text(encoding="utf-8"))
     js = js_capture()
