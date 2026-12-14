@@ -48,6 +48,13 @@ Windows + Python 3.12：
 
 本地 worktree 里还有 33 个未跟踪的草稿场景（别的会话留下的），不跟着提交。
 
+### 修：CI 上 `pen_parity.py` 会红
+
+它跑的 JS 标准答案在仓库**外面**的兄弟目录（`../draw-plan/dsh-scribble-review/lib`），
+本机有、CI 没有 → node 脚本找不到模块直接抛 `CalledProcessError`。
+现在缺这个目录就跳过（和缺 node 一样），不再让 CI 红。本机照旧真跑：
+位置偏差 0，笔宽偏差 1.776e-15 px。
+
 ---
 
 ## 1.12.0 — 2026-12-15
