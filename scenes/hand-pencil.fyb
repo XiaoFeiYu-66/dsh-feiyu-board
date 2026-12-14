@@ -1,0 +1,104 @@
+canvas 1000x1100
+bg #F2EBDD
+hand preset=pencil seed=88
+
+# 手 · 铅笔（v1.13 后新画的，没用 trace，照着左手自己摆的）
+#   ① 贴轮廓影：shadow spread 贴着手的轮廓走
+#   ② 印章笔刷：右下方擦了点铅粉
+#   ③ 真图层：暗面用 multiply 整层压一次，不重复乘
+#   ④ 颜色微抖：轮廓这一笔不是死色
+
+let 铅 = #3B342B
+let 肤 = #EBD9BC
+
+# ── 纸的暖调 ────────────────────────────────────────
+grad rect 0,0,1000,1100 from=#F8F2E7 to=#EBE1CE dir=90
+
+# ── 标题 ────────────────────────────────────────────
+text 64,120 "手" 46 color=#3B342B tracking=10
+text 64,158 "铅笔 · 照着左手画的" 17 color=#978A76 tracking=2
+
+# ── 影子先画：贴着轮廓的两层 ─────────────────────────
+shadow ref=手形 dx=6 dy=16 spread=14 blur=22 alpha=0.20 color=#6B5A42
+shadow ref=手形 dx=2 dy=5 spread=4 blur=6 alpha=0.14 color=#55452F
+
+group at=[20,-70]
+
+# ── 手形：外轮廓（手指拉开，间隙 30~50px）──────────────
+curve [405,990 398,930 384,870 362,815 338,775 300,720 262,660 232,608 206,555 \
+       186,510 172,472 166,452 172,432 190,420 212,420 226,438 238,470 258,512 \
+       286,558 318,606 348,652 378,690 398,702 \
+       396,670 392,610 388,545 384,480 382,420 386,372 394,346 402,330 414,320 \
+       428,320 440,332 446,352 446,400 448,470 446,530 440,580 432,615 430,635 \
+       468,640 \
+       466,600 464,540 462,480 460,420 462,370 468,332 480,306 500,292 522,292 \
+       540,306 550,332 552,372 552,420 550,470 548,520 544,570 540,610 542,640 \
+       568,655 \
+       566,610 564,555 562,500 562,445 566,400 574,366 584,342 600,330 618,330 \
+       636,340 650,360 658,388 660,430 660,480 658,530 656,580 652,620 650,648 \
+       672,665 \
+       670,630 668,590 668,545 670,500 676,465 686,436 700,420 720,414 738,420 \
+       752,436 760,458 764,486 760,516 752,548 740,580 724,612 708,638 700,662 \
+       690,690 672,730 654,780 642,835 636,890 632,950 628,990 \
+       560,1000 500,1004 440,1000] \
+      fill=$肤 stroke=$铅 w=4.5 tex=paper tex_scale=0.5 jitter=0.5 taper=0 \
+      color_jitter=0.28 closed name=手形
+
+# ── 暗面：真图层 multiply，整层只压一次 ────────────────
+layer alpha=1 blend=multiply
+  clip 手形
+    grad circle 610,980,480 from=#B08A5C66 to=#B08A5C00
+    grad circle 380,470,300 from=#C9A87A33 to=#C9A87A00
+    grad circle 410,340,46 from=#B08A5C44 to=#B08A5C00
+    grad circle 508,306,46 from=#B08A5C44 to=#B08A5C00
+    grad circle 612,344,46 from=#B08A5C44 to=#B08A5C00
+    grad circle 722,432,40 from=#B08A5C44 to=#B08A5C00
+  endclip
+endlayer
+
+# ── 掌心的褶子 ──────────────────────────────────────
+curve [398,702 382,740 370,780 374,820 392,862 420,892] w=2.6 stroke=$铅 \
+      tex=paper tex_scale=0.6 jitter=0.4 taper=0.5 alpha=0.55 color_jitter=0.2
+curve [470,650 505,668 545,690 585,702] w=2.4 stroke=$铅 \
+      tex=paper tex_scale=0.6 jitter=0.4 taper=0.5 alpha=0.5 color_jitter=0.2
+curve [655,660 606,660 544,645 486,625 444,614] w=2.4 stroke=$铅 \
+      tex=paper tex_scale=0.6 jitter=0.4 taper=0.5 alpha=0.45 color_jitter=0.2
+curve [430,960 490,952 552,958 600,968] w=2.2 stroke=$铅 alpha=0.35 taper=0.5 jitter=0.3
+
+# ── 指节：每根手指两道短弧 ────────────────────────────
+curve [392,560 410,570 428,566 442,556] w=2.2 stroke=$铅 alpha=0.45 taper=0.5 jitter=0.35
+curve [388,450 406,460 424,456 442,446] w=2.2 stroke=$铅 alpha=0.4 taper=0.5 jitter=0.35
+curve [466,540 484,552 506,548 526,538] w=2.2 stroke=$铅 alpha=0.45 taper=0.5 jitter=0.35
+curve [464,420 482,432 504,428 524,418] w=2.2 stroke=$铅 alpha=0.4 taper=0.5 jitter=0.35
+curve [566,545 584,556 606,552 624,542] w=2.2 stroke=$铅 alpha=0.45 taper=0.5 jitter=0.35
+curve [568,430 586,440 608,436 626,426] w=2.2 stroke=$铅 alpha=0.4 taper=0.5 jitter=0.35
+curve [672,560 686,570 704,568 718,560] w=2.2 stroke=$铅 alpha=0.45 taper=0.5 jitter=0.35
+curve [676,490 690,500 708,498 722,490] w=2.2 stroke=$铅 alpha=0.4 taper=0.5 jitter=0.35
+curve [236,560 252,574 274,572 292,558] w=2.2 stroke=$铅 alpha=0.4 taper=0.5 jitter=0.35
+
+# ── 铅笔的软暗部 + 铅粉：都裁在手形里 ────────────────
+group name=铅粉 template=1
+  ink [0,0 0.6,0] w=10 color=$铅 alpha=0.20 tex=dry tex_scale=1.3
+  ellipse 0,0,1.8,1.8 fill=$铅 alpha=0.14
+endgroup
+
+clip 手形
+  ink [636,720 628,800 618,880 610,960] w=22 color=$铅 alpha=0.11 tex=paper tex_scale=0.6 jitter=0.3
+  ink [586,430 594,520 600,600] w=16 color=$铅 alpha=0.08 tex=paper tex_scale=0.6 jitter=0.3
+  ink [610,760 650,820] w=2.4 color=$铅 alpha=0.30 jitter=0.4 taper=0.4
+  ink [600,800 644,858] w=2.4 color=$铅 alpha=0.27 jitter=0.4 taper=0.4
+  ink [592,840 632,894] w=2.4 color=$铅 alpha=0.24 jitter=0.4 taper=0.4
+  ink [578,790 620,846] w=2.2 color=$铅 alpha=0.20 jitter=0.4 taper=0.4
+  ink [566,830 606,882] w=2.2 color=$铅 alpha=0.17 jitter=0.4 taper=0.4
+  curve [640,720 632,800 620,880 610,960] fill=none stroke=none name=粉路1
+  along ref=粉路1 group=铅粉 spacing=9 jitter=0.55
+  curve [560,645 620,655 660,685] fill=none stroke=none name=粉路2
+  along ref=粉路2 group=铅粉 spacing=9 jitter=0.55
+  curve [648,380 650,450 648,520] fill=none stroke=none name=粉路3
+  along ref=粉路3 group=铅粉 spacing=12 jitter=0.45
+endclip
+
+endgroup
+
+# ── 题字 ────────────────────────────────────────────
+text 64,1046 "铅笔 · 颜色微抖 + 铅粉 + 贴轮廓影" 15 color=#978A76 tracking=1
