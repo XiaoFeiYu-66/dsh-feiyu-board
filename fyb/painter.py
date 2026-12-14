@@ -149,29 +149,99 @@ def _paint_grad(p: QPainter, prim: Prim, ctx=None):
     p.drawPath(path)
 
 
-def _text_path(prim: Prim, rng) -> QPainterPath:
+def _jitter_color(color: str, jitter: float, rng) -> str:
+    """给一笔的颜色加一点随机偏移（每通道 ±jitter*45 级）。
+
+    铅笔/马克笔一根笔从头到尾不是一个死色，有轻微的深浅和色相差。
+    jitter=0 原样返回。
+    """
+    if jitter <= 0 or not color:
+        return color
+    h = color.lstrip("#")
+    if len(h) == 8:
+        h = h[:6]
+    if len(h) != 6:
+        return color
+    try:
+        rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    except ValueError:
+        return color
+    out = []
+    for c in rgb:
+        d = (rng.next() * 2 - 1) * jitter * 45.0
+        out.append(max(0, min(255, int(round(c + d)))))
+    return "#%02x%02x%02x" % tuple(out)
+
+
+def _text_path(prim: Prim, rng, ctx=None) -> QPainterPath:
     """把文字变成路径；`hand` 越大，字形轮廓抖得越厉害。
 
     取字形的轮廓棱点（toSubpathPolygons 会先把贝塞尔掰成折线），每个点抖一点，
     再拼回路径填充 —— 不需要任何笔画数据，中文也能"手写"。
+
+    三种排法：
+    - 普通：一行或多行（正文里的 `\\n` 或真换行）
+    - `tracking=`：字距，逐字排（多行也适用）
+    - `along=`：沿一条路径走，每字跟着路径切线转（"沿路径文字"）
     """
     from PySide6.QtGui import QFontMetricsF
 
     ensure_fonts()
     font = QFont(prim.font)
     font.setPixelSize(max(1, int(round(prim.size))))
-    path = QPainterPath()
-    path.addText(0.0, 0.0, font, prim.text)
-
     metrics = QFontMetricsF(font)
-    width = metrics.horizontalAdvance(prim.text)
-    dx = 0.0
-    if prim.align == "center":
-        dx = -width / 2
-    elif prim.align == "right":
-        dx = -width
-    x, y = prim.points[0]
-    path.translate(x + dx, y)
+    tracking = float(getattr(prim, "tracking", 0.0) or 0.0)
+    path = QPainterPath()
+    along = (prim.grad or {}).get("along") if isinstance(prim.grad, dict) else None
+    x, y = prim.points[0] if prim.points else (0.0, 0.0)
+
+    if along and ctx is not None:
+        refp = _ref_path(ctx, along)
+        if refp.isEmpty():
+            return path
+        total = float(refp.length()) or 1.0
+        chars = [ch for ch in prim.text if ch != "\n"]
+        widths = [metrics.horizontalAdvance(ch) for ch in chars]
+        full = sum(widths) + tracking * max(0, len(chars) - 1)
+        dist = 0.0
+        if prim.align == "center":
+            dist = (total - full) / 2.0
+        elif prim.align == "right":
+            dist = total - full
+        # 竖向：字形基线默认贴路径 → 往上抬一点让字形中心落在路径上
+        up = prim.size * 0.35
+        for ch, w in zip(chars, widths):
+            center = dist + w / 2.0
+            if ch.strip() and 0.0 <= center <= total:
+                t = center / total
+                pt = refp.pointAtPercent(t)
+                ang = -refp.angleAtPercent(t)
+                g = QPainterPath()
+                g.addText(0.0, 0.0, font, ch)
+                g.translate(-w / 2.0, up)
+                tr = QTransform()
+                tr.translate(pt.x(), pt.y())
+                tr.rotate(ang)
+                path.addPath(tr.map(g))
+            dist += w + tracking
+    else:
+        lines = prim.text.split("\n")
+        line_h = prim.size * 1.35
+        for i, line in enumerate(lines):
+            lw = metrics.horizontalAdvance(line) + tracking * max(0, len(line) - 1)
+            dx = 0.0
+            if prim.align == "center":
+                dx = -lw / 2
+            elif prim.align == "right":
+                dx = -lw
+            ly = y + i * line_h
+            if tracking:
+                cx = x + dx
+                for ch in line:
+                    path.addText(cx, ly, font, ch)
+                    cx += metrics.horizontalAdvance(ch) + tracking
+            else:
+                path.addText(x + dx, ly, font, line)
 
     if prim.hand <= 0:
         return path
@@ -460,7 +530,8 @@ def _paint_prim(p: QPainter, prim: Prim, scale: float, rng: Rng,
         st = Stroke(
             points=pts,
             width=pen.get("width", 3.0),
-            color=prim.stroke or "#1f2937",
+            color=_jitter_color(prim.stroke or "#1f2937",
+                                pen.get("color_jitter", 0.0), rng),
             alpha=prim.alpha,
             jitter=pen.get("jitter", 0.62),
             roughness=pen.get("roughness", 1.0),
@@ -483,7 +554,7 @@ def _paint_prim(p: QPainter, prim: Prim, scale: float, rng: Rng,
 
     if prim.kind == "text":
         pen_color = prim.stroke or prim.fill or "#1f2937"
-        path = _text_path(prim, rng)
+        path = _text_path(prim, rng, ctx)
         p.setPen(Qt.NoPen)
         p.setBrush(to_qcolor(pen_color, prim.alpha))
         p.drawPath(path)
@@ -501,7 +572,9 @@ def _paint_prim(p: QPainter, prim: Prim, scale: float, rng: Rng,
             pts = _chaikin(pts, 2 if prim.smooth >= 0.5 else 1, closed=prim.closed)
         pen = prim.pen
         st = Stroke(
-            points=pts, width=pen.get("width", 3.0), color=prim.stroke,
+            points=pts, width=pen.get("width", 3.0),
+            color=_jitter_color(prim.stroke or "#1f2937",
+                                pen.get("color_jitter", 0.0), rng),
             alpha=prim.alpha, jitter=pen.get("jitter", 0.62),
             roughness=pen.get("roughness", 1.0), taper=pen.get("taper", 0.2),
             press=pen.get("press"),

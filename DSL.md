@@ -1,6 +1,6 @@
 # 小飞鱼画板 · DSL 速查
 
-> **版本 1.11.0**（2026-12-15）。改了行为看 `CHANGELOG.md`；
+> **版本 1.12.0**（2026-12-15）。改了行为看 `CHANGELOG.md`；
 > 如果这里的描述和你手上的包对不上，先比版本号——文档漂移比 bug 更难查。
 
 给任何要画一张的会话看：**先读完这一段，再动手**。
@@ -41,8 +41,8 @@ text 120,140 "夜里的海" 44 align=left color=#E8F4FF hand=0.3
 | `ellipse` | `ellipse 960,470,300,262 fill=#F6C48B` | cx,cy,rx,ry |
 | `curve` | `curve [x1,y1 x2,y2 …] fill=#… closed` | 平滑曲线；点列在方括号里，空格或逗号分隔都行 |
 | `poly` | `poly [x1,y1 …] fill=#…` | 直边多边形 |
-| `ink` | `ink [x1,y1 x2,y2 …] w=9 color=#… taper=0.5` | **一笔**：有起收、抖动、出锋；加 `tex=` 就是纹理笔 |
-| `text` | `text 120,140 "字" 44 align=left color=#fff hand=0.3` | 四个位置参数，正文必须带引号 |
+| `ink` | `ink [x1,y1 x2,y2 …] w=9 color=#… taper=0.5 color_jitter=0.3` | **一笔**：有起收、抖动、出锋；加 `tex=` 就是纹理笔 |
+| `text` | `text 120,140 "字" 44 align=left color=#fff hand=0.3` | 四个位置参数，正文必须带引号；`\n` 换行、`tracking=` 字距、`along=路` 沿路径走 |
 | `group` / `endgroup` | `group at=[960,540] scale=1.12 about=[960,540]` | 变换组 |
 | `clip` / `endclip` | `clip glass` … `endclip` | 块内图元按引用形状裁剪 |
 | `shadow` | `shadow ref=glass dx=0 dy=16 blur=20 alpha=0.32` | 按引用轮廓投影子；`blur=` 就是软阴影 |
@@ -143,6 +143,7 @@ ink [20,60 280,60] w=18 stroke=#222             # 笔族用 stroke= 也行
 | `overshoot=` | 0–40 | w×0.28 | 线头冲出量 |
 | `step=` | 1–100 | 6 | 重采样间距（手味的前提） |
 | `wave=` | 0–2 | 0 | 正弦附加项，画图时建议 0 |
+| `color_jitter=` | 0–1 | 0 | 每笔颜色微抖（每通道 ±值×45 级）：同一支笔不同笔画色差 |
 | `color=` `alpha=` `closed` `name=` | | | |
 
 ### 纹理笔（同一张表后面的四个）
@@ -182,6 +183,22 @@ ink [80,430 520,430] w=40 color=#3B342B press=0.3:1:0.5   # 轻起、中段重�
 
 ### 文字
 `size=` `align=left|center|right` `color=` `hand=0..1`（>0 时字形轮廓也会抖，就是手写体）
+`tracking=`（字距，逐字排，多行也适用）`along=`（沿路径文字，见下）
+
+**多行**：正文里写 `\n` 就是换行（行高 1.35×字号）。
+
+```
+text 80,120 "第一行\n第二行" 26 color=#3B342B
+text 80,240 "字 距 拉 开" 26 tracking=10
+```
+
+**沿路径文字**：`align=` 是相对路径的长度（left 从路径头开始、center 居中、right 贴到尾），
+每个字跟着路径切线转，位置由路径决定（x/y 不用）。
+
+```
+curve [80,560 300,490 560,540 840,470] fill=none stroke=none name=字路
+text 0,0 "沿着这条路走一走" 30 color=#B24A2E along=字路
+```
 
 ### 组
 `at=[x,y]` `scale=` `rot=`（度）`flip=x|y` `about=[x,y]`（绕哪点缩放/旋转）`name=` `template=1` `alpha=`

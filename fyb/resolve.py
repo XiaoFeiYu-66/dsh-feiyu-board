@@ -609,12 +609,21 @@ def build(commands: list[P.Command], source_lines: list[tuple[int, str]]) -> Sce
                 body = pos[2].strip()
                 if body.startswith('"') and body.endswith('"') and len(body) >= 2:
                     body = body[1:-1]
+                # 正文里的 \n 当换行（多行文字）
+                body = body.replace("\\n", "\n")
                 if not body:
                     raise DslError("E013", "text 的正文是空的", cmd.line, cmd.col)
                 prim.text = body
                 prim.size = P.as_range(
                     P.as_float(pos[3], "text 字号", cmd.line, cmd.col), 1, 400,
                     "text 字号", cmd.line, cmd.col) * _scale_of(cur)
+                if "along" in kw:
+                    ref_name = kw["along"].strip().strip('"')
+                    if not ref_name:
+                        raise DslError("E002", "along= 要写一个形状名",
+                                       cmd.line, cmd.kw_col("along"))
+                    prim.grad["along"] = ref_name
+                    refs.append((ref_name, cmd, "text along"))
                 if "align" in kw:
                     al = kw["align"].strip().lower()
                     if al not in ("left", "center", "right"):
@@ -799,6 +808,11 @@ def _lint(scene) -> None:
             grp = (p.grad or {}).get("group")
             if grp:
                 used.add(grp)
+        if p.kind == "text":
+            # 沿路径文字：text … along=路 也引用了那条路
+            ref = (p.grad or {}).get("along")
+            if ref:
+                used.add(ref)
         if p.kind == "pathop":
             for k in ("base", "with"):
                 if (p.grad or {}).get(k):
@@ -832,6 +846,8 @@ def _lint(scene) -> None:
     for p in scene.prims:
         if p.kind != "text" or p.invisible or not p.points:
             continue
+        if (p.grad or {}).get("along"):
+            continue          # 沿路径文字的位置由路径决定，x/y 不用
         x, y = p.points[0]
         est = sum(p.size if ord(ch) > 0x2E80 else p.size * 0.55
                   for ch in (p.text or "")) or 0.0
@@ -1008,6 +1024,11 @@ def _fill_pen(prim: Prim, cmd: P.Command, scale: float = 1.0, hand: dict | None 
         pen["jitter"] = P.as_range(P.as_float(kw["jitter"], "jitter", cmd.line,
                                               cmd.kw_col("jitter")), 0, 3, "jitter",
                                    cmd.line, cmd.kw_col("jitter"))
+    if "color_jitter" in kw:
+        pen["color_jitter"] = P.as_range(
+            P.as_float(kw["color_jitter"], "color_jitter", cmd.line,
+                       cmd.kw_col("color_jitter")), 0, 1, "color_jitter",
+            cmd.line, cmd.kw_col("color_jitter"))
     for key in ("rough", "roughness"):
         if key in kw:
             pen["roughness"] = P.as_range(
