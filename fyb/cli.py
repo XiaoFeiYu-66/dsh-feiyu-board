@@ -276,6 +276,41 @@ hand preset=pencil seed=77
     return EXIT_OK
 
 
+def cmd_compare(path: Path, ref: Path, out: Path | None, alpha: float,
+                grid: str) -> int:
+    """渲染 vs 参考图：并排 + 叠加 + 包围盒数字。"""
+    from .compare import compare
+    from .painter import render
+
+    if not ref.exists():
+        print(f"参考图不存在：{ref}", file=sys.stderr)
+        return EXIT_DSL
+    res = compile_file(str(path))
+    if not res.ok:
+        print(format_all(res.errors, _read(path), str(path)))
+        return EXIT_DSL
+    cv = render(res.scene, scale=1)
+    metrics, img = compare(cv.img, ref, scene_bg=res.scene.bg, alpha=alpha,
+                           grid=grid)
+    target = out or (Path("renders") / f"_compare_{path.stem}.png")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    img.save(str(target))
+
+    w, h = metrics["canvas"]
+    print(f"{path.name}  vs  {ref.name}   画布 {w}×{h}")
+    rb, fb = metrics["render_bbox"], metrics["ref_bbox"]
+    print(f"  渲染墨迹   " + (f"x {rb[0]}..{rb[2]}  y {rb[1]}..{rb[3]}" if rb else "空"))
+    print(f"  参考前景   " + (f"x {fb[0]}..{fb[2]}  y {fb[1]}..{fb[3]}" if fb else "空"))
+    print(f"  包围盒交并比 {metrics['iou']:.2f}", end="")
+    off = metrics["center_offset"]
+    if off:
+        print(f"   中心偏移 ({off[0]:+.0f}, {off[1]:+.0f})", end="")
+    sr = metrics["size_ratio"]
+    print(f"   宽高比 {sr[0]:.2f} / {sr[1]:.2f}")
+    print(f"  对照图：{target}")
+    return EXIT_OK
+
+
 def cmd_fit(path: Path, margin: float, apply: bool, target: str | None) -> int:
     """构图排版：量墨迹包围盒 → 解出该用的 scale/at，可写回唯一的 use 行。"""
     from .fit import find_uses, measure, plan, rewrite_use
@@ -770,6 +805,15 @@ def main(argv=None) -> int:
     ft.add_argument("--use", dest="use_name", default=None,
                     help="场景里有多个 use 时，指定要改哪个组名")
 
+    cmp_ = sub.add_parser("compare", help="渲染 vs 参考图：并排 + 叠加 + 包围盒数字")
+    cmp_.add_argument("file")
+    cmp_.add_argument("ref", help="参考图路径")
+    cmp_.add_argument("--out", default=None, help="对照图输出路径")
+    cmp_.add_argument("--alpha", type=float, default=0.5,
+                      help="叠加时参考图占多少（0~1，默认 0.5）")
+    cmp_.add_argument("--grid", choices=("thirds", "golden", "none"),
+                      default="thirds", help="叠加图上叠的构图线")
+
     a = ap.parse_args(argv)
     path = Path(getattr(a, "file", None)
                 or getattr(a, "target", None)
@@ -779,6 +823,10 @@ def main(argv=None) -> int:
         return EXIT_DSL
     if a.cmd == "fit":
         return cmd_fit(path, max(0.0, min(0.4, a.margin)), a.apply, a.use_name)
+    if a.cmd == "compare":
+        return cmd_compare(path, Path(a.ref),
+                           Path(a.out) if a.out else None,
+                           max(0.0, min(1.0, a.alpha)), a.grid)
     if a.cmd == "balance":
         try:
             c, r = str(a.cells).lower().split("x")

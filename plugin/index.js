@@ -593,4 +593,79 @@ export function apply(ctx) {
       return { ok: r.code === 0, png: out, summary: text }
     },
   }), 'feiyu-board: fyb_balance')
+
+  // ── 构图排版：解出该用的 scale/at ───────────────────────────
+  ctx.effect(() => ctx.tools.register({
+    name: 'fyb_fit',
+    description: '构图排版：量墨迹包围盒，报出占画布多少、四边留白多少、'
+      + '要填满该用多少 scale / at。给了 apply=true 就写回对应的 use 行并重渲验证。'
+      + '量的是那个 use 自己的图元（不含题签文字）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene: { type: 'string', description: '场景名或 .fyb 的完整路径' },
+        use: { type: 'string', description: '场景里有多个 use 时指定要改的组名' },
+        margin: { type: 'number', description: '每边留白占画布的比例，默认 0.06' },
+        apply: { type: 'boolean', description: '把建议写回对应的 use 行' },
+      },
+      required: ['scene'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_a, v) => [{ type: 'text', text: String(v?.summary || '') }],
+    },
+    async execute(args) {
+      const a = args || {}
+      const scene = resolveScene(a.scene)
+      if (!scene) return { ok: false, summary: `找不到场景 ${a.scene}` }
+      const argv = ['fit', scene]
+      if (a.use) argv.push('--use', String(a.use))
+      if (a.margin != null) argv.push('--margin', String(a.margin))
+      if (a.apply) argv.push('--apply')
+      const r = await run(argv, 180000)
+      return { ok: r.code === 0, summary: (r.stdout + r.stderr).trim() }
+    },
+  }), 'feiyu-board: fyb_fit')
+
+  // ── 渲染 vs 参考图对照 ──────────────────────────────────────
+  ctx.effect(() => ctx.tools.register({
+    name: 'fyb_compare',
+    description: '把渲染结果和参考图并排、半透明叠加、出差异图，并报墨迹/前景'
+      + '包围盒的交并比、中心偏移、宽高比。照参考图画的时候用来看"差在哪"。',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene: { type: 'string', description: '场景名或 .fyb 的完整路径' },
+        ref: { type: 'string', description: '参考图路径（相对画板目录或绝对路径）' },
+        alpha: { type: 'number', description: '叠加时参考图占多少（0~1，默认 0.5）' },
+        grid: {
+          type: 'string',
+          enum: ['thirds', 'golden', 'none'],
+          description: '叠加图上叠的构图线，默认 thirds',
+        },
+      },
+      required: ['scene', 'ref'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_a, v) => [{ type: 'text', text: String(v?.summary || '') }],
+    },
+    async execute(args) {
+      const a = args || {}
+      const scene = resolveScene(a.scene)
+      if (!scene) return { ok: false, summary: `找不到场景 ${a.scene}` }
+      const ref = resolve(PROJECT, String(a.ref || ''))
+      if (!existsSync(ref)) return { ok: false, summary: `找不到参考图 ${a.ref}` }
+      const stem = basename(scene, '.fyb')
+      const out = join(RENDERS, `_compare_${stem}.png`)
+      const argv = ['compare', scene, ref, '--out', out,
+        '--alpha', String(a.alpha ?? 0.5),
+        '--grid', String(a.grid || 'thirds')]
+      const r = await run(argv, 180000)
+      const text = (r.stdout + r.stderr).trim()
+      return { ok: r.code === 0, png: out, summary: text }
+    },
+  }), 'feiyu-board: fyb_compare')
 }
